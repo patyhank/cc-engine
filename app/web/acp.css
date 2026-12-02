@@ -1,0 +1,76 @@
+/* ACP tab: conversation + terminal-styled composer. Shares tokens with common.css;
+   the composer matches the native TUI feel (Maple Mono, term #0C0C0C, rounded box, "›"). */
+body.acp{background:var(--pane)}
+body.acp .feed{padding:10px 14px 12px}
+body.acp .feed>*{max-width:960px}
+
+/* conversation: terminal-like rows */
+.acp .msg.user{display:block}
+.acp .msg.user .who{display:none}
+.acp .msg.user .body{display:flex;gap:8px;max-width:none;background:var(--surface);border:0;border-left:2px solid var(--accent);border-radius:0 var(--r) var(--r) 0;padding:4px 10px;font:13px/1.5 var(--mono);white-space:pre-wrap}
+.acp .msg.user .body::before{content:"›";color:var(--accent);font-weight:700;flex:none}
+.acp .msg.user .body span{min-width:0;overflow-wrap:anywhere}
+.acp .msg.assistant{margin:8px auto}
+.acp .msg.assistant .who{display:none}
+.acp .msg.assistant .body::before{content:"●";color:var(--muted);float:left;margin:0 8px 0 -2px;font-size:11px;line-height:1.9}
+.acp .msg.assistant .body{padding-left:2px}
+.acp .tool .g.run{color:var(--accent)}
+.acp .tooldetail{font-size:12px}
+.acp .tooldetail .kv{color:var(--dim)}
+.acp .tooldetail pre{margin:4px 0 0;font:12px/1.45 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}
+.acp .diff .a{color:var(--ok)} .acp .diff .r{color:var(--err)} .acp .diff .c{color:var(--dim)}
+.acp .diff div{white-space:pre-wrap;overflow-wrap:anywhere}
+.acp .diff .a{background:rgba(108,203,95,.08)} .acp .diff .r{background:rgba(255,153,164,.08)}
+.thought{margin:4px auto;color:var(--dim);font-size:12.5px}
+.thought summary{cursor:pointer;list-style:none;user-select:none}
+.thought summary::before{content:"✻ ";color:var(--dim)}
+.thought .md{margin-top:2px;padding-left:16px;font-style:italic}
+.plan{margin:8px auto;padding:6px 10px;background:var(--chrome);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:var(--r)}
+.plan h4{margin:0 0 4px;font-size:12px;color:var(--muted);font-weight:600}
+.plan li{list-style:none;margin:1px 0;font:12.5px/1.5 var(--mono)}
+.plan li::before{content:"☐ ";color:var(--dim)}
+.plan li.completed{color:var(--dim);text-decoration:line-through} .plan li.completed::before{content:"☑ ";color:var(--ok)}
+.plan li.in_progress{color:var(--text)} .plan li.in_progress::before{content:"▶ ";color:var(--accent)}
+.plan ul{margin:0;padding:0}
+.anotice{display:flex;gap:8px;margin:6px auto;color:var(--muted);font-size:12.5px}
+.anotice.error{color:var(--err)}
+.anotice .src{color:var(--warn);flex:none}
+.anotice.error .src{color:var(--err)}
+
+/* permission card */
+.perm{margin:8px auto;padding:8px 10px;background:var(--chrome);border:1px solid var(--line2);border-left:3px solid var(--warn);border-radius:var(--r)}
+.perm.settled{border-left-color:var(--dim);opacity:.8}
+.perm .ph{display:flex;align-items:center;gap:8px}
+.perm .pt{font-weight:600} .perm .pk{color:var(--dim);font-size:11px}
+.perm pre{margin:6px 0 0;padding:6px 8px;background:var(--term);border:1px solid var(--line);border-radius:var(--r);font:12px/1.45 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto}
+.perm .opts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.perm .opts .btn kbd{margin-left:2px}
+.perm .res{margin-top:6px;color:var(--muted);font-size:12.5px}
+
+/* busy line */
+.busy{flex:none;display:flex;align-items:center;gap:8px;max-width:960px;width:100%;margin:0 auto;padding:0 18px 4px;color:var(--accent);font:12.5px var(--mono)}
+.busy .spin{display:inline-block;width:1em}
+
+/* composer */
+.composer-wrap{flex:none;padding:4px 14px 10px;background:var(--pane)}
+.composer{position:relative;max-width:960px;margin:0 auto;background:var(--term);border:1px solid var(--line2);border-radius:10px;padding:8px 12px 6px;font-family:var(--mono)}
+.composer:focus-within{border-color:var(--accent)}
+.composer.off{opacity:.55}
+.composer .inrow{display:flex;gap:8px;align-items:flex-start}
+.composer .glyph{color:var(--accent);font:700 14px/20px var(--mono);user-select:none}
+.composer textarea{flex:1;min-width:0;width:auto;min-height:20px;max-height:264px;padding:0;border:0;border-radius:0;background:transparent;resize:none;overflow-y:auto;font:13px/20px var(--mono);color:var(--text)}
+.composer textarea:focus-visible{outline:none}
+.composer textarea::placeholder{color:var(--dim)}
+.composer .thumbs{margin:0 0 6px 22px}
+.composer .thumbs:empty{display:none}
+.composer .foot{display:flex;align-items:center;gap:8px;margin-top:6px;font:11.5px var(--mono);color:var(--dim);flex-wrap:wrap}
+.composer .foot .chip{font-family:var(--mono);height:20px}
+.composer .chip.warn{color:var(--warn);border-color:var(--warn)}
+.composer .hint kbd{font-size:10.5px}
+.pop{position:absolute;left:0;right:0;bottom:calc(100% + 4px);max-height:260px;overflow:auto;background:var(--flyout);border:1px solid var(--line2);border-radius:var(--r);padding:3px;z-index:20}
+.pop .pi{display:flex;gap:10px;align-items:baseline;padding:3px 8px;border-radius:3px;cursor:pointer;font:12.5px var(--mono)}
+.pop .pi.sel,.pop .pi:hover{background:var(--surface)}
+.pop .pi .nm{color:var(--text);flex:none}
+.pop .pi .ds{color:var(--dim);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font)}
+.pop .pi .dir{color:var(--accent)}
+.pop .none{padding:4px 8px;color:var(--dim);font-size:12px}

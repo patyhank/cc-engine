@@ -231,6 +231,9 @@ func (s *Service) Launch(ctx context.Context, req core.LaunchRequest) (core.Laun
 }
 
 func (s *Service) build(b *buildIn) error {
+	if b.Protocol == ProtocolACP && !b.Complete {
+		return buildACP(b)
+	}
 	switch b.Agent {
 	case model.AgentClaude:
 		return buildClaude(b)

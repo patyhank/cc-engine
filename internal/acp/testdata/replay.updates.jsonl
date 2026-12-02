@@ -1,0 +1,5 @@
+{"sessionId":"s1","update":{"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"fix the bug"}}}
+{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Looking."}}}
+{"sessionId":"s1","update":{"sessionUpdate":"tool_call","toolCallId":"r1","title":"grep bug","kind":"search","status":"completed"}}
+{"sessionId":"s1","update":{"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"thanks"}}}
+{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"resource_link","uri":"file:///x/y.go","name":"y.go"}}}

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>對話</title>
+<!-- ACP tab: the conversation of an agent that runs over the Agent Client Protocol
+     (agy / opencode / grok) plus cc-engine's own terminal-styled input box.
+     Open it as acp.html?session=<id> (see app/acp.go for the integration notes). -->
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="output.css">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="acp.css">
+</head><body class="acp">
+<header id="bar" class="bar">
+  <span id="sdot" class="dot"></span>
+  <strong id="stitle" class="ellipsis">對話</strong>
+  <span id="smeta" class="chip hidden"></span>
+  <span id="sbranch" class="chip mono hidden"></span>
+  <span class="grow"></span>
+  <span id="usage" class="chip mono hidden" title="目前脈絡用量"></span>
+  <span id="scount" class="dim"></span>
+</header>
+<main id="feed" class="feed scroll" tabindex="0" aria-live="polite" aria-label="對話"></main>
+<button id="jump" class="btn jump hidden" type="button">↓ 跳到最新</button>
+<div id="busy" class="busy hidden" role="status"><span id="spin" class="spin">⠋</span><span id="busytxt">工作中…</span></div>
+<section class="composer-wrap" aria-label="輸入">
+  <div id="composer" class="composer">
+    <div id="pop" class="pop hidden" role="listbox"></div>
+    <div id="thumbs" class="thumbs"></div>
+    <div class="inrow">
+      <span class="glyph" aria-hidden="true">›</span>
+      <textarea id="input" rows="1" spellcheck="false" autocomplete="off" aria-label="訊息"
+        placeholder="輸入訊息，@ 提及檔案，/ 使用指令"></textarea>
+    </div>
+    <div class="foot">
+      <button id="modechip" class="chip hidden" type="button" title="切換模式 (Shift+Tab)"></button>
+      <button id="modelchip" class="chip hidden" type="button" title="切換模型"></button>
+      <span id="queued" class="chip warn hidden"></span>
+      <span class="grow"></span>
+      <span id="hint" class="hint"><kbd>Enter</kbd> 送出 · <kbd>Shift+Enter</kbd> 換行 · <kbd>Esc</kbd> 中止</span>
+    </div>
+  </div>
+</section>
+<script src="mock.js"></script>
+<script src="md.js"></script>
+<script src="common.js"></script>
+<script src="acp.mock.js"></script>
+<script src="acp.js"></script>
+</body></html>

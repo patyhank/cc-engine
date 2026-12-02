@@ -1,0 +1,52 @@
+{
+  "effects": null,
+  "items": [
+    {
+      "id": "acp-s1-u1",
+      "session": "s1",
+      "kind": "user",
+      "time": "2026-01-02T03:04:05Z",
+      "text": "fix the bug"
+    },
+    {
+      "id": "acp-s1-m2",
+      "session": "s1",
+      "kind": "assistant",
+      "time": "2026-01-02T03:04:05Z",
+      "text": "Looking."
+    },
+    {
+      "id": "acp-s1-t-r1",
+      "session": "s1",
+      "kind": "tool",
+      "time": "2026-01-02T03:04:05Z",
+      "tool": {
+        "name": "grep",
+        "summary": "grep bug",
+        "status": "ok"
+      },
+      "data": {
+        "acp": true,
+        "toolCallId": "r1",
+        "kind": "search",
+        "title": "grep bug",
+        "status": "completed"
+      }
+    },
+    {
+      "id": "acp-s1-u4",
+      "session": "s1",
+      "kind": "user",
+      "time": "2026-01-02T03:04:05Z",
+      "text": "thanks"
+    },
+    {
+      "id": "acp-s1-m5",
+      "session": "s1",
+      "kind": "assistant",
+      "time": "2026-01-02T03:04:05Z",
+      "text": "[y.go](file:///x/y.go)"
+    }
+  ],
+  "versions": 5
+}

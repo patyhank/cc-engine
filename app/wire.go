@@ -10,6 +10,7 @@ import (
 	"github.com/patyhank/cc-engine/ext/design"
 	"github.com/patyhank/cc-engine/ext/rootcause"
 	"github.com/patyhank/cc-engine/ext/skills"
+	"github.com/patyhank/cc-engine/internal/acp"
 	"github.com/patyhank/cc-engine/internal/agents"
 	"github.com/patyhank/cc-engine/internal/artifacts"
 	"github.com/patyhank/cc-engine/internal/bus"
@@ -122,8 +123,9 @@ func WireReal(d Deps, newTerm termFactory) (*Services, error) {
 	if s.Tasks == nil {
 		eng, err := tasks.New(tasks.Deps{
 			Agents: s.Agents, Worktrees: s.Worktrees, Sessions: s.Sessions, Projects: s.Projects, Bus: s.Bus,
-			Runner: tasks.ExecRunner{}, RelayExe: s.RelayExe,
-			Config: tasks.Config{DefaultAutoSendS: defaultAutoSendS},
+			Runner:   acp.Runner{Fallback: tasks.ExecRunner{}, Output: s.Output, Bus: s.Bus}, // agy/opencode/grok headless runs go over ACP
+			RelayExe: s.RelayExe,
+			Config:   tasks.Config{DefaultAutoSendS: defaultAutoSendS},
 		})
 		if err != nil {
 			return nil, fmt.Errorf("open tasks: %w", err)
