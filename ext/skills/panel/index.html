@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>Skills</title>
+<style>
+:root{--term:#0C0C0C;--chrome:#1C1C1C;--pane:#141414;--surface:#202020;--flyout:#2B2B2B;--line:#2E2E2E;--line2:#3D3D3D;--text:#F3F3F3;--muted:#ADADAD;--dim:#8E8E8E;--accent:#60CDFF;--warn:#F2C661;--ok:#6CCB5F;--err:#FF99A4}
+*{box-sizing:border-box}body{margin:0;background:var(--pane);color:var(--text);font:12px/1.45 "Segoe UI Variable","Segoe UI",sans-serif}
+code,pre,.mono{font-family:"Cascadia Mono",Consolas,monospace;font-size:11px}
+nav{display:flex;gap:2px;padding:4px 6px;background:var(--chrome);border-bottom:1px solid var(--line);position:sticky;top:0}
+nav button{border:0;background:none;color:var(--muted);padding:3px 10px;border-radius:4px;cursor:pointer;font:inherit}
+nav button.on{background:var(--surface);color:var(--text)}
+button.a{background:var(--surface);color:var(--text);border:1px solid var(--line2);border-radius:4px;padding:2px 8px;font:inherit;cursor:pointer}
+button.a:hover{background:var(--flyout)}button.pri{border-color:var(--accent);color:var(--accent)}
+.card{margin:6px 8px;padding:6px 8px;background:var(--surface);border:1px solid var(--line);border-radius:4px}
+.row{display:flex;gap:6px;align-items:center}.grow{flex:1}.muted{color:var(--muted)}.dim{color:var(--dim)}
+.tag{padding:0 5px;border-radius:3px;background:var(--flyout);color:var(--muted);font-size:11px}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--err)}
+pre{margin:4px 0;padding:6px;background:var(--term);border:1px solid var(--line);border-radius:4px;overflow:auto;max-height:260px;white-space:pre-wrap}
+.add{color:var(--ok)}.del{color:var(--err)}
+.empty{margin:12px 8px;color:var(--dim)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 8px}.stats div{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:6px 8px}
+.stats b{display:block;font-size:16px}
+textarea{width:100%;min-height:120px;background:var(--term);color:var(--text);border:1px solid var(--line2);border-radius:4px;font:11px "Cascadia Mono",Consolas,monospace}
+</style></head><body>
+<nav><button data-t="cand" class="on">候選審核</button><button data-t="lib">已上線</button><button data-t="stats">統計</button><span class="grow"></span>
+<button class="a" id="distill">萃取</button><button class="a" id="reflect">反思</button></nav>
+<div id="v"></div>
+<script>
+const mock = !window.mygo;
+const MOCK = {candidates:[{id:"c-1",kind:"revision",name:"go-test-race",description:"跑 Go 競態測試",body:"1. go test -race ./...",diff:" # go-test-race\n-1. go test ./...\n+1. go test -race ./...\n",reason:"使用紀錄顯示漏掉 -race",evidence:[{session:"s-1",snippet:"unhelpful 沒有 -race"}]},
+ {id:"c-2",kind:"new",name:"mygo-binding",description:"新增 MyGo 綁定的步驟",body:"1. mygo.Bind(...)",evidence:[{session:"s-2",snippet:"成功綁定"},{session:"s-3",snippet:"同樣流程"}]}],
+ library:[{name:"go-test-race",description:"跑 Go 競態測試",version:2}], archived:[], stats:{"go-test-race":{name:"go-test-race",uses:5,helpful:3,unhelpful:1,corrections:0,score:0.7}}, overlaps:[], queue:2, settings:{promotion:"review",revisionPromotion:""}, pluginDir:"~/.cce/ext/ext.skills/plugin", liveSkills:1};
+const bridge = mock ? {call: async (m,a)=> a.method==="state"?MOCK:{ok:true}, on(){}} : window.mygo;
+const call = (method,args)=>bridge.call("cce.ext.call",{ext:"ext.skills",method,args:args||{}});
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let S=null, tab="cand";
+function diffHTML(d){return '<pre>'+String(d||"").split("\n").map(l=>'<span class="'+(l[0]==="+"?"add":l[0]==="-"?"del":"dim")+'">'+esc(l)+'</span>').join("\n")+'</pre>';}
+function cand(){
+  if(!S.candidates.length) return '<div class="empty">沒有待審核的候選。多數工作階段不會產生任何 skill，這是正常的。</div>';
+  const mode = S.settings.promotion==="always_bypass"?"自動上線":"需審核";
+  return '<div class="muted card">新 skill：'+mode+'；修訂：'+((S.settings.revisionPromotion||S.settings.promotion)==="always_bypass"?"自動上線":"需審核")+'</div>'+S.candidates.map(c=>
+   '<div class="card" data-id="'+esc(c.id)+'"><div class="row"><b class="grow">'+esc(c.name)+'</b><span class="tag">'+(c.kind==="revision"?"修訂 v"+(c.baseVersion||"")+" →":"新增")+'</span><span class="tag">證據 '+(c.evidence||[]).length+'</span></div>'+
+   '<div class="muted">'+esc(c.description)+'</div>'+(c.reason?'<div class="dim">'+esc(c.reason)+'</div>':'')+
+   (c.kind==="revision"?diffHTML(c.diff):'<pre>'+esc(c.body)+'</pre>')+
+   '<details><summary class="dim">證據</summary>'+(c.evidence||[]).map(e=>'<div class="dim"><code>'+esc(e.session||e.source||"")+'</code> '+esc(e.snippet)+'</div>').join("")+'</details>'+
+   '<div class="row" style="margin-top:6px"><button class="a pri" data-act="adopt">採用</button><button class="a" data-act="edit">修改後採用</button><button class="a" data-act="reject">丟棄</button></div></div>').join("");
+}
+function lib(){
+  const l=S.library.map(m=>{const s=S.stats[m.name]||{};return '<div class="card"><div class="row"><b class="grow">'+esc(m.name)+'</b><span class="tag">v'+m.version+'</span><span class="tag">使用 '+(s.uses||0)+'</span><span class="tag '+((s.score??1)<0.4?"warn":"ok")+'">分數 '+(s.score??1).toFixed(2)+'</span></div><div class="muted">'+esc(m.description)+'</div>'+
+   '<div class="row" style="margin-top:4px">'+(m.version>1?'<button class="a" data-act="rollback" data-n="'+esc(m.name)+'" data-v="'+(m.version-1)+'">回滾到 v'+(m.version-1)+'</button>':'')+'<button class="a" data-act="archive" data-n="'+esc(m.name)+'">封存</button></div></div>'}).join("")||'<div class="empty">尚無上線的 skill</div>';
+  const a=S.archived.length?'<div class="dim" style="margin:8px">已封存</div>'+S.archived.map(m=>'<div class="card"><div class="row"><b class="grow dim">'+esc(m.name)+'</b><span class="dim">'+esc(m.archiveReason||"")+'</span><button class="a" data-act="restore" data-n="'+esc(m.name)+'">還原</button></div></div>').join(""):"";
+  const o=S.overlaps.length?'<div class="dim" style="margin:8px">內容重疊（建議合併）</div>'+S.overlaps.map(x=>'<div class="card">'+esc(x.A)+' ↔ '+esc(x.B)+' <span class="tag">'+Math.round(x.Jaccard*100)+'%</span></div>').join(""):"";
+  return l+a+o;
+}
+function stats(){
+  const v=Object.values(S.stats), uses=v.reduce((n,s)=>n+(s.uses||0),0), help=v.reduce((n,s)=>n+(s.helpful||0),0), cor=v.reduce((n,s)=>n+(s.corrections||0),0);
+  return '<div class="stats"><div><b>'+S.liveSkills+'</b>上線</div><div><b>'+S.candidates.length+'</b>待審核</div><div><b>'+uses+'</b>使用次數</div><div><b>'+S.queue+'</b>待萃取</div></div>'+
+  '<div class="card"><div class="muted">有幫助 '+help+'　被糾正 '+cor+'</div><div class="dim mono">外掛目錄：'+esc(S.pluginDir)+'</div></div>';
+}
+function render(){ $("v").innerHTML = S ? ({cand,lib,stats}[tab])() : ""; document.querySelectorAll("nav button[data-t]").forEach(b=>b.classList.toggle("on",b.dataset.t===tab)); }
+async function refresh(){ S = await call("state"); render(); }
+document.querySelectorAll("nav button[data-t]").forEach(b=>b.onclick=()=>{tab=b.dataset.t;render();});
+$("distill").onclick=async()=>{await call("distill");refresh();}; $("reflect").onclick=async()=>{await call("reflect");refresh();};
+$("v").onclick=async e=>{
+  const b=e.target.closest("button[data-act]"); if(!b) return; const act=b.dataset.act, card=b.closest(".card"), id=card&&card.dataset.id;
+  try{
+    if(act==="adopt") await call("adopt",{id});
+    else if(act==="reject") await call("reject",{id});
+    else if(act==="edit"){ const c=S.candidates.find(x=>x.id===id); card.insertAdjacentHTML("beforeend",'<textarea>'+esc(c.body)+'</textarea><div class="row"><button class="a pri" data-act="save">採用修改</button></div>'); b.remove(); return; }
+    else if(act==="save"){ await call("adopt",{id,edit:{body:card.querySelector("textarea").value}}); }
+    else await call(act,{name:b.dataset.n,version:+b.dataset.v});
+    refresh();
+  }catch(err){ alert(err.message||err); }
+};
+bridge.on("cce.ext.message",m=>{ if(m&&m.type) refresh(); });
+refresh();
+</script></body></html>
