@@ -502,7 +502,7 @@ archive_after_days = 30
 | Worktree | 核心功能，新 session 和委派都可以選 isolated worktree，附合併流程 |
 | 整合方式 | **零侵入**：不修改各家 CLI 的全域設定，只在 cc-engine 啟動的 session 注入；全域安裝為選用、預設關閉 |
 | 委派流程 | 使用者打字 → agent 偵測到問題 → 帶 context 的交接卡片（可補充文字和圖片）→ 子任務；之後可追加指示（排隊或插話） |
-| 輸入 | 原生 PTY（agent 自己的 TUI 輸入框），不自製輸入框 |
+| 輸入 | Claude Code、Codex：原生 PTY（agent 自己的 TUI 輸入框）。agy、opencode、grok：全部改走 ACP（含互動分頁），由 cc-engine 渲染對話並提供統一風格、模擬終端機外觀的輸入框（2026-12-02 決定，取代先前「不用 ACP」）|
 | 命名 | worktree、分支、分頁都以任務命名；agent 只是目前在做這個任務的人，可以替換 |
 | 專案 | 單一 app 同時開多個專案，每個專案可含多個資料夾；分頁、任務、worktree、成品依專案歸屬，agent 啟動時帶入同專案其他資料夾 |
 | Skills 上線 | 可設定：review（人工審核佇列）或 always bypass；新 skill 和修訂可以分開設定 |
