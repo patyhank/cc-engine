@@ -29,7 +29,8 @@ type Folder struct {
 // Candidate is a server found in an agent's config.
 type Candidate struct {
 	Server
-	Imported bool `json:"imported"` // a server with this name is already in the store
+	Agent    model.AgentID `json:"agent"`    // agent whose config it was found in
+	Imported bool          `json:"imported"` // a server with this name is already in the store
 }
 
 // Discover lists the servers found under home for the given project folders.
@@ -68,7 +69,7 @@ func (st *Store) Candidates(folders []Folder) []Candidate {
 	}
 	var out []Candidate
 	for _, s := range Discover(userHome(), folders) {
-		out = append(out, Candidate{Server: s, Imported: have[s.Name]})
+		out = append(out, Candidate{Server: s, Agent: SourceAgent(s.Source), Imported: have[s.Name]})
 	}
 	return out
 }

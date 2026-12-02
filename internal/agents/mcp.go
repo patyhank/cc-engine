@@ -33,15 +33,15 @@ func (b *buildIn) userMCP(supports func(mcpconf.Server) string) []mcpconf.Server
 	for _, s := range inject {
 		if supports != nil {
 			if reason := supports(s); reason != "" {
-				entries = append(entries, mcpconf.SessionEntry{Name: s.Name, Status: mcpconf.StatusSkipped, Detail: reason, Source: s.Source})
+				entries = append(entries, mcpconf.SessionEntry{Name: s.Name, Transport: s.Transport, Status: mcpconf.StatusSkipped, Detail: reason, Source: s.Source})
 				continue
 			}
 		}
 		out = append(out, s)
-		entries = append(entries, mcpconf.SessionEntry{Name: s.Name, Status: mcpconf.StatusConfigured, Source: s.Source})
+		entries = append(entries, mcpconf.SessionEntry{Name: s.Name, Transport: s.Transport, Status: mcpconf.StatusConfigured, Source: s.Source})
 	}
 	for _, s := range native {
-		entries = append(entries, mcpconf.SessionEntry{Name: s.Name, Status: mcpconf.StatusNative, Detail: "loaded from the agent's own config", Source: s.Source})
+		entries = append(entries, mcpconf.SessionEntry{Name: s.Name, Transport: s.Transport, Status: mcpconf.StatusNative, Detail: "loaded from the agent's own config", Source: s.Source})
 	}
 	mcpconf.RecordSession(b.Session, entries)
 	session := b.Session

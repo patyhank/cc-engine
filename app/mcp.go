@@ -18,7 +18,7 @@ import (
 //	mcp.delete {name}|"name"    -> {ok}
 //	mcp.candidates              -> [Candidate]  (servers found in the agents' own configs, read-only)
 //	mcp.import {names}|[names]  -> {added:[names]}
-//	mcp.sessionServers {session}|"id" -> {session, agent, servers:[{name,status,detail,source}]}
+//	mcp.sessionServers {session}|"id" -> [{name,transport,status,detail,source}]
 func registerMCPBindings(b *Bindings, t map[string]func(context.Context, json.RawMessage) (any, error)) {
 	s := b.s
 	folders := func() []mcpconf.Folder {
@@ -87,14 +87,9 @@ func registerMCPBindings(b *Bindings, t map[string]func(context.Context, json.Ra
 	}
 	t["mcp.sessionServers"] = func(_ context.Context, raw json.RawMessage) (any, error) {
 		id := model.ID(argString(raw, "session"))
-		out := map[string]any{"session": id}
 		sess, known := s.Sessions.Get(id)
-		if known {
-			out["agent"] = sess.Agent
-		}
 		if entries, ok := mcpconf.SessionEntries(id); ok {
-			out["servers"] = entries
-			return out, nil
+			return entries, nil
 		}
 		// Not recorded (launched before this process): what a launch would configure now.
 		entries := []mcpconf.SessionEntry{}
@@ -104,11 +99,10 @@ func registerMCPBindings(b *Bindings, t map[string]func(context.Context, json.Ra
 				if sv.NativeTo(sess.Agent) {
 					st = mcpconf.StatusNative
 				}
-				entries = append(entries, mcpconf.SessionEntry{Name: sv.Name, Status: st, Source: sv.Source})
+				entries = append(entries, mcpconf.SessionEntry{Name: sv.Name, Transport: sv.Transport, Status: st, Source: sv.Source})
 			}
 		}
-		out["servers"] = entries
-		return out, nil
+		return entries, nil
 	}
 }
 

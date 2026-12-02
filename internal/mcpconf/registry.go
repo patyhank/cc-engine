@@ -16,10 +16,11 @@ const (
 
 // SessionEntry is one MCP server of a launched session.
 type SessionEntry struct {
-	Name   string `json:"name"`
-	Status string `json:"status"`
-	Detail string `json:"detail,omitempty"`
-	Source string `json:"source,omitempty"`
+	Name      string `json:"name"`
+	Transport string `json:"transport,omitempty"`
+	Status    string `json:"status"`
+	Detail    string `json:"detail,omitempty"`
+	Source    string `json:"source,omitempty"`
 }
 
 var (
