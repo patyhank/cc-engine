@@ -94,6 +94,10 @@ type Ext struct {
 	sessions map[model.ID]*sessState
 	recent   []Reminder
 	now      func() time.Time
+
+	runs       []*Run // live and finished analyses (runs.json)
+	runsLoaded bool
+	runsSaved  time.Time
 }
 
 // New returns the extension.
@@ -132,6 +136,7 @@ func (e *Ext) Activate(ctx context.Context, h extapi.Host) error {
 	e.host = h
 	e.kb = OpenKB(h.Storage())
 	e.loadSettings()
+	e.loadRunsLocked()
 	return nil
 }
 
@@ -171,17 +176,25 @@ func (e *Ext) state(id model.ID) *sessState {
 // ---------------------------------------------------------------- commands
 
 // RCAPrompt is the text injected into a session by "rootcause.start".
-const RCAPrompt = `請先不要結束，對剛剛的問題做根因分析，並用 MCP 工具 rootcause_analyze 提交：
+const RCAPrompt = rcaPromptHead + `，逐層追查：
 L0 症狀 → L1 直接原因 → L2 機制（為什麼會產生錯誤的狀態）→ L3 成因（為什麼可能發生、為什麼沒被測試/型別/lint/review 擋下）→ L4 系統性預防（同類問題全修，加上回歸測試或防護）。
-每一層都要有證據（重現、log、程式碼位置）；只是推論的請標 [HYPOTHESIS]。
+每找到一層，就立刻呼叫 MCP 工具 rootcause_progress {layer:"L0".."L4", text, evidence:[], hypothesis} 回報，讓使用者即時看到進度。
+每一層都要有證據（重現、log、程式碼位置）放進 evidence；只是推論的請標 [HYPOTHESIS]（或 hypothesis:true）。
 也請說明：為什麼這次的修改不是在掩蓋症狀？並搜尋整個 codebase 中相同模式的其他位置。
-完成後呼叫 rootcause_record 存進缺陷知識庫。`
+五層都完成後，呼叫 rootcause_analyze 提交完整報告；最後呼叫 rootcause_record 存進缺陷知識庫。`
+
+const rcaPromptHead = "請先不要結束，對剛剛的問題做根因分析"
 
 func (e *Ext) cmdStart(ctx context.Context, h extapi.Host, c extapi.CommandContext) error {
 	if c.Session == "" {
 		return fmt.Errorf("沒有選取的工作階段")
 	}
-	return h.Sessions().Send(c.Session, RCAPrompt, false)
+	run := e.BeginRun(c.Session)
+	if err := h.Sessions().Send(c.Session, RCAPrompt, false); err != nil {
+		e.CancelRun(run.ID, "送出失敗："+err.Error())
+		return err
+	}
+	return nil
 }
 
 func (e *Ext) cmdSkip(ctx context.Context, h extapi.Host, c extapi.CommandContext) error {
@@ -207,12 +220,15 @@ func (e *Ext) OnHook(ctx context.Context, h extapi.Host, ev model.HookEvent, ses
 	case "UserPromptSubmit":
 		e.mu.Lock()
 		s := e.state(session)
-		s.prompt = ev.Prompt
-		if looksLikeDebugging(ev.Prompt) {
-			s.debugging = true
+		if !isRCAPrompt(ev.Prompt) { // our own injected prompt is not the symptom
+			s.prompt = ev.Prompt
+			if looksLikeDebugging(ev.Prompt) {
+				s.debugging = true
+			}
 		}
 		e.mu.Unlock()
 	case "PostToolUse":
+		e.noteActivity(session, ev)
 		if !editTools[ev.Tool] {
 			return
 		}
@@ -238,6 +254,7 @@ func (e *Ext) OnHook(ctx context.Context, h extapi.Host, ev model.HookEvent, ses
 	case "Stop":
 		e.onStop(ctx, h, ev, session, set)
 	case "SessionEnd":
+		e.endSession(session)
 		e.mu.Lock()
 		delete(e.sessions, session)
 		e.mu.Unlock()
