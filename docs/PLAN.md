@@ -66,6 +66,110 @@
 
 ---
 
+## 1.5 功能邊界：核心 vs 擴充（Extensions）
+
+**原則**：核心只負責「讓多個 agent 跑起來、互相委派、看得到結果」。其餘的審查、分析、學習都做成擴充，可以個別停用。
+
+### 核心（Core）
+| 模組 | 職責 |
+|---|---|
+| Session Host | 分頁（Windows Terminal 式）、終端機（libghostty）、啟動 agent、**isolated worktree** |
+| Output | 把各 agent 的 transcript/事件統一成「輸出」並渲染：markdown、工具呼叫、委派卡片 |
+| Artifacts（成品） | 右側面板，管理成品的版本、預覽/原始碼/diff、留言回饋給 agent（見 1.6） |
+| Bridge | MCP 轉接口、hooks 轉接口、事件匯流排 |
+| Delegation | agent 之間互相委派、任務樹、等待與回報 |
+| Agents | 註冊表、登入狀態、安裝整合 |
+| Extension Host | 載入擴充、命令面板、設定、快捷鍵 |
+
+### 擴充（內建，可以停用；以後也開放第三方）
+| 擴充 | 貢獻的東西 |
+|---|---|
+| **council**（議會） | MCP 工具 council_*；命令「開議會」；議會分頁；成品類型「議會結果」 |
+| **rootcause**（根因） | 命令「追根因」；輸出區的提醒橫條；成品類型「根因報告」；MCP 工具 rootcause_* |
+| **skills**（自我進化） | hook 訂閱（採集）；Skills 分頁；排程的萃取與反思 |
+| **design**（設計） | 成品類型「設計畫布」（多 artboard、可互動預覽、留言）；MCP 工具 design_* |
+| 之後 | usage（額度顯示）、swarm 式的平行模式等 |
+
+### Extension API（擴充能做的事）
+- **貢獻點（Contributes）**：
+  - commands（命令面板、快捷鍵）
+  - mcpTools（自動加上 ext.<名稱>. 命名空間）
+  - hookSubscriptions（訂閱 hook 事件）
+  - artifactKinds（成品類型，附網頁渲染器）
+  - panels（右側面板的 view）
+  - tabs（整頁分頁）
+  - outputDecorators（例如輸出區的提醒橫條）
+  - statusBarItems（狀態列項目）
+  - settings schema（設定欄位）
+- **Host API（核心提供給擴充用的介面）**：
+  - agents.runHeadless（只走 CLI）
+  - sessions.list / send
+  - tasks.delegate / wait
+  - artifacts.create / update
+  - ui.notify / confirm
+  - storage（每個擴充有自己的 ~/.cce/ext/<名稱>/）
+  - events.subscribe
+- **形式**：
+  - 內建擴充是 Go package（ext/council、ext/rootcause…），**只能透過同一套 API** 存取核心，不准直接 import 核心內部，靠 lint 規則擋。
+  - 外部擴充是一個執行檔加 cce-extension.json manifest，用 stdio JSON-RPC 溝通（不是 ACP），排在 M5 之後。
+- 擴充管理頁：列出每個擴充貢獻了哪些東西，可以啟用/停用，並看它的權限（例如會不會呼叫模型、會不會寫入專案檔案）。
+
+## 1.6 成品（Artifacts）
+- **是什麼**：agent 產出的、需要被「看、改、回饋」的東西，例如文件、HTML 頁面、設計畫布、圖表、議會結果、根因報告、計畫。
+- **怎麼產生**：
+  - agent 透過 MCP 呼叫 artifact_create / artifact_update（核心工具）。
+  - 擴充產生（例如議會結束後自動產生「議會結果」）。
+  - 從輸出區把某段內容「釘成成品」。
+- **右側面板**：
+  - 上方是成品列表，可以切換。
+  - 每個成品有版本歷史（v1…vN）。
+  - 檢視模式：預覽 / 原始碼 / 與上一版的 diff。
+  - 動作：留言（選取一段或一塊區域）→「送回 agent」，讓 agent 依留言改出新版本；另外可以在獨立視窗開啟、匯出（md / html / png / pdf）。
+- **儲存**：
+  - 成品存在 ~/.cce/artifacts/<id>/v<N>/。
+  - 想要放進 repo 的成品，可以「存到專案」，寫入指定路徑。
+- **design 擴充**：成品類型「設計畫布」，概念類似 Claude Design。
+  - 多個 artboard 排在可縮放的畫布上。
+  - 可互動預覽。
+  - 可以對單一元素留言。
+  - agent 用 design_* 工具新增或修改 artboard。
+
+## 1.7 Isolated worktree
+- **建立時機**：新 session 或委派時，可以選「新的 isolated worktree」，由核心統一用 git worktree 建立。不依賴各家 agent 自己的 --worktree 參數，所以所有 agent 行為一致。
+  - 位置：~/.cce/wt/<repo>/<名稱>；分支：cce/<agent>/<名稱>；基底預設為目前 HEAD。
+  - 準備步驟可以設定：要複製的檔案（例如 .env.local）、setup 指令（例如 go mod download）、要不要帶入目前未提交的變更。
+- **顯示**：分頁標題有 worktree 圖示；狀態列顯示分支、領先/落後的 commit 數、變更檔案數。
+- **合併（Land）**：
+  1. 預覽和基底分支的 diff，並跑設定好的檢查（測試）。
+  2. 衝突預檢，用 git merge-tree 先試合，不動工作目錄。
+  3. 選擇策略：squash / merge / rebase / 用 gh 開 PR。
+  4. 合併後可以選擇移除 worktree 和分支。
+- **平行委派**：多個子任務會改到同一批檔案時，**預設讓每個子任務各自用一個 worktree**，並在任務樹上提示「可能衝突」。
+- **安全**：
+  - 有未提交變更的 worktree，一定要確認才能刪除。
+  - 任務頁列出過期的 worktree，可以一鍵清理。
+  - Windows 路徑長度：名稱自動縮短。
+
+## 1.8 操作 UI 與風格
+- **風格：Windows Terminal 式的 efficiency**
+  - 分頁放在標題列，每個 session 一個分頁；分頁上的圓圈顯示進度（支援 OSC 9;4），黃點代表等你處理。
+  - 預設暗色，字型用 Segoe UI Variable 加 Cascadia Mono，圓角 4px。
+  - 版面密度高（每列 28–32px），快捷鍵提示放在顯眼處。
+- **版面**：
+  - **中間上方是輸出**（渲染過的 transcript）。
+  - **中間下方是輸入**（真正的 agent 終端機，可以拉高或全螢幕）。
+  - **右側是成品**（Artifacts）面板，以及核心或擴充的 view（任務、議會、根因）。
+  - 最下面是狀態列。
+- **操作入口**：
+  - 命令面板（Ctrl+Shift+P）。
+  - 新 session 對話框（Ctrl+Shift+T，可選 isolated worktree）。
+  - 委派（Ctrl+Shift+D）。
+  - 授權請求：輸入區上方的列，Ctrl+Enter 允許、Esc 拒絕；Alt+J 跳到下一個待授權。
+  - 合併 worktree 的對話框。
+  - 擴充自己的命令，例如 Ctrl+Shift+K 開議會、Ctrl+Shift+R 追根因。
+
+---
+
 ## 2. 互相委派（不使用 ACP）
 
 ### 2.1 三種管道
@@ -333,4 +437,7 @@ archive_after_days = 30
 | 模型呼叫 | 只走各家 CLI，不使用 API key |
 | Grok 讀 Claude 設定 | 先不處理（不常用） |
 | 根因檢查 | 手動觸發，加上特定情境提醒；強制攔截為選用、預設關閉 |
+| 功能邊界 | 核心：Session/Output/Artifacts/Bridge/Delegation/Agents/Extension Host；擴充：council、rootcause、skills、design |
+| 版面 | 中間上方是輸出、下方是輸入（終端機），右側是成品；Windows Terminal 式的 efficiency 風格 |
+| Worktree | 核心功能，新 session 和委派都可以選 isolated worktree，附合併流程 |
 | Skills 上線 | 可設定：review（人工審核佇列）或 always bypass；新 skill 和修訂可以分開設定 |
