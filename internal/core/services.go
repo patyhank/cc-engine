@@ -22,6 +22,7 @@ type LaunchRequest struct {
 	Agent       model.AgentID
 	Model       string
 	Dir         string
+	ExtraDirs   []string // other folders of the same project (claude --add-dir etc.)
 	Session     model.ID
 	Prompt      string   // initial prompt (may be empty for interactive)
 	Images      []string // absolute paths
@@ -50,6 +51,8 @@ type Agents interface {
 
 // OpenRequest opens a new session tab.
 type OpenRequest struct {
+	Project  model.ID
+	Folder   string
 	Agent    model.AgentID
 	Model    string
 	Title    string // task-first title
@@ -137,6 +140,19 @@ type Artifacts interface {
 	MarkSent(id model.ID, commentIDs []model.ID) error
 	Kinds() []extapi.ArtifactKind
 	RegisterKind(k extapi.ArtifactKind)
+}
+
+// Projects is implemented by internal/projects (~/.cce/projects.json).
+type Projects interface {
+	List() []model.Project
+	Get(id model.ID) (model.Project, bool)
+	Create(name string, folders ...string) (model.Project, error)
+	AddFolder(id model.ID, path string) (model.Project, error)
+	RemoveFolder(id model.ID, path string) (model.Project, error)
+	Rename(id model.ID, name string) (model.Project, error)
+	Delete(id model.ID) error
+	// ForPath returns the project containing path (a folder or a worktree of one).
+	ForPath(path string) (model.Project, bool)
 }
 
 // Clock is injectable for tests.

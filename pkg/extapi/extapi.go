@@ -49,6 +49,7 @@ type Contributes struct {
 
 // CommandContext is what the user had in focus when the command ran.
 type CommandContext struct {
+	Project   model.ID `json:"project,omitempty"`
 	Session   model.ID `json:"session,omitempty"`
 	Artifact  model.ID `json:"artifact,omitempty"`
 	Selection string   `json:"selection,omitempty"`
@@ -112,6 +113,7 @@ type HookHandler interface {
 
 // Host is the core's API for extensions.
 type Host interface {
+	Projects() ProjectsAPI
 	Agents() AgentsAPI
 	Sessions() SessionsAPI
 	Tasks() TasksAPI
@@ -146,6 +148,11 @@ type CompleteResponse struct {
 	Usage Usage  `json:"usage"`
 }
 
+type ProjectsAPI interface {
+	List() []model.Project
+	Get(id model.ID) (model.Project, bool)
+}
+
 type AgentsAPI interface {
 	List(ctx context.Context) ([]AgentInfo, error)
 	Complete(ctx context.Context, req CompleteRequest) (CompleteResponse, error)
@@ -175,7 +182,9 @@ type Proposal struct {
 	Title     string              `json:"title"`
 	Goal      string              `json:"goal"`
 	DoneWhen  string              `json:"doneWhen,omitempty"`
-	Agent     model.AgentID       `json:"agent,omitempty"` // suggestion; user may change
+	Project   model.ID            `json:"project,omitempty"` // default: the proposer's project (cross-project delegation allowed)
+	Folder    string              `json:"folder,omitempty"`  // default: the proposer's folder
+	Agent     model.AgentID       `json:"agent,omitempty"`   // suggestion; user may change
 	Model     string              `json:"model,omitempty"`
 	Mode      model.TaskMode      `json:"mode,omitempty"`
 	Isolate   bool                `json:"isolate"` // new worktree named after the task

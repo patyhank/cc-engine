@@ -38,6 +38,25 @@ var AllAgents = []AgentID{AgentClaude, AgentCodex, AgentOpenCode, AgentGrok, Age
 // empty ("claude:") meaning the agent's default.
 type ModelRef string
 
+// ---------------------------------------------------------------- projects
+
+// Project groups related folders (e.g. backend repo + frontend repo + docs).
+// One GUI instance holds many projects; tabs, tasks, worktrees and artifacts
+// belong to exactly one project.
+type Project struct {
+	ID      ID        `json:"id"`
+	Name    string    `json:"name"`
+	Folders []Folder  `json:"folders"` // first is the default working folder
+	Created time.Time `json:"created"`
+}
+
+// Folder is one directory of a project; usually a git repo root.
+type Folder struct {
+	Path  string `json:"path"`
+	Name  string `json:"name"` // display name, default base name
+	IsGit bool   `json:"isGit"`
+}
+
 // ---------------------------------------------------------------- sessions
 
 // SessionState is what the GUI shows on a tab (herdr-style self-reported).
@@ -57,7 +76,8 @@ type Session struct {
 	Title      string       `json:"title"` // task-first title, e.g. "併發登出"
 	Agent      AgentID      `json:"agent"`
 	Model      string       `json:"model,omitempty"`
-	Project    string       `json:"project"` // repo root (or folder) this tab belongs to; groups tabs
+	Project    ID           `json:"project"` // owning project; groups tabs in the title bar
+	Folder     string       `json:"folder"`  // project folder this tab works in (worktree base)
 	Dir        string       `json:"dir"`
 	Worktree   string       `json:"worktree,omitempty"` // worktree name, if isolated
 	Branch     string       `json:"branch,omitempty"`
@@ -165,7 +185,8 @@ type Task struct {
 	Model       string        `json:"model,omitempty"`
 	Mode        TaskMode      `json:"mode"`
 	Worktree    string        `json:"worktree,omitempty"` // name; branch derives from the task title
-	Project     string        `json:"project"`            // repo root
+	Project     ID            `json:"project"`
+	Folder      string        `json:"folder"` // project folder (git repo) the worktree is based on
 	Dir         string        `json:"dir"`
 	Session     ID            `json:"session,omitempty"` // GUI tab running it (interactive)
 	State       TaskState     `json:"state"`
@@ -216,7 +237,7 @@ type Artifact struct {
 	ID       ID                `json:"id"`
 	Kind     ArtifactKind      `json:"kind"`
 	Title    string            `json:"title"`
-	Project  string            `json:"project,omitempty"`
+	Project  ID                `json:"project,omitempty"`
 	Session  ID                `json:"session,omitempty"`
 	Task     ID                `json:"task,omitempty"`
 	Versions []ArtifactVersion `json:"versions"`
