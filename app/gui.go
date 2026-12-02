@@ -104,6 +104,7 @@ type gui struct {
 	agents    []extapi.AgentInfo
 	pal       command.State
 	menuOpen  bool
+	extKeys   []extKey // extension command keybindings (guarded by mu)
 	toast     string
 	usageTxt  string // UsageStatusText of the latest snapshot (guarded by mu)
 	usageSev  string // its severity: ok, warn, err or ""
@@ -248,6 +249,7 @@ func (g *gui) startup() {
 		if l != nil {
 			g.agents = l
 		}
+		g.loadExtKeys()
 		g.startupOpen()
 	})
 }
@@ -419,6 +421,11 @@ func (g *gui) toggleMaxTerm() {
 func (g *gui) hotkey(mods ui.Modifiers, key ui.Key) bool {
 	if dir, ok := zoomChord(mods, key); ok {
 		g.adjustScale(scaleUI, dir)
+		return true
+	}
+	if cmd, ok := g.extKeyFor(mods, key); ok {
+		g.runExt(cmd)
+		g.invalidate()
 		return true
 	}
 	switch {
@@ -700,28 +707,34 @@ func (g *gui) runCommand(id string) {
 	case strings.HasPrefix(id, "panel.ext:"):
 		g.revealView(strings.TrimPrefix(id, "panel.ext:"), true)
 	case strings.HasPrefix(id, "ext:"):
-		if ex := g.svc.Extensions; ex != nil {
-			cc := extapi.CommandContext{Project: g.activeProject, Session: g.activeSession}
-			cmd := strings.TrimPrefix(id, "ext:")
-			var owner string
-			for _, ci := range ex.Commands() {
-				if ci.ID == cmd {
-					owner = ci.Ext
-				}
-			}
-			go func() {
-				if err := ex.RunCommand(context.Background(), cmd, cc); err != nil {
-					g.post(func() { g.toast = err.Error() })
-					return
-				}
-				// "<x>.open" commands bring the extension's panel into view.
-				if strings.HasSuffix(cmd, ".open") {
-					g.post(func() { g.revealOwner(owner) })
-				}
-			}()
-		}
+		g.runExt(strings.TrimPrefix(id, "ext:"))
 	}
 	g.invalidate()
+}
+
+// runExt runs an extension command with the user's current focus.
+func (g *gui) runExt(cmd string) {
+	ex := g.svc.Extensions
+	if ex == nil {
+		return
+	}
+	cc := extapi.CommandContext{Project: g.activeProject, Session: g.activeSession}
+	var owner string
+	for _, ci := range ex.Commands() {
+		if ci.ID == cmd {
+			owner = ci.Ext
+		}
+	}
+	go func() {
+		if err := ex.RunCommand(context.Background(), cmd, cc); err != nil {
+			g.post(func() { g.toast = err.Error() })
+			return
+		}
+		// "<x>.open" commands bring the extension's panel into view.
+		if strings.HasSuffix(cmd, ".open") {
+			g.post(func() { g.revealOwner(owner) })
+		}
+	}()
 }
 
 // ---------------------------------------------------------------- web views
