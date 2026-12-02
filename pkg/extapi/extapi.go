@@ -111,6 +111,14 @@ type HookHandler interface {
 	OnHook(ctx context.Context, h Host, ev model.HookEvent, session model.ID)
 }
 
+// ViewHandler may be implemented to serve the calls made by the extension's own
+// panels, tabs and artifact renderers. The page calls
+// mygo.call("cce.Call", "ext.call", {ext, view, method, args}) and the core
+// routes it here; view is the calling panel/tab id (may be empty).
+type ViewHandler interface {
+	HandleView(ctx context.Context, h Host, view, method string, args json.RawMessage) (any, error)
+}
+
 // Host is the core's API for extensions.
 type Host interface {
 	Projects() ProjectsAPI
@@ -190,6 +198,8 @@ type Proposal struct {
 	Isolate   bool                `json:"isolate"` // new worktree named after the task
 	Handoff   model.HandoffPacket `json:"handoff"`
 	AutoSendS int                 `json:"autoSendSeconds,omitempty"` // countdown; 0 = wait for the user
+	// BranchHint is an optional English slug for the worktree branch ("fix/concurrent-logout").
+	BranchHint string `json:"branchHint,omitempty"`
 }
 
 type TasksAPI interface {

@@ -24,12 +24,14 @@ textarea{width:100%;min-height:120px;background:var(--term);color:var(--text);bo
 <button class="a" id="distill">萃取</button><button class="a" id="reflect">反思</button></nav>
 <div id="v"></div>
 <script>
+/* iframes get no bridge from the host: borrow the (same-origin) parent's. */
+if(!window.mygo){try{if(window.parent!==window&&window.parent.mygo)window.mygo=window.parent.mygo}catch(e){}}
 const mock = !window.mygo;
 const MOCK = {candidates:[{id:"c-1",kind:"revision",name:"go-test-race",description:"跑 Go 競態測試",body:"1. go test -race ./...",diff:" # go-test-race\n-1. go test ./...\n+1. go test -race ./...\n",reason:"使用紀錄顯示漏掉 -race",evidence:[{session:"s-1",snippet:"unhelpful 沒有 -race"}]},
  {id:"c-2",kind:"new",name:"mygo-binding",description:"新增 MyGo 綁定的步驟",body:"1. mygo.Bind(...)",evidence:[{session:"s-2",snippet:"成功綁定"},{session:"s-3",snippet:"同樣流程"}]}],
  library:[{name:"go-test-race",description:"跑 Go 競態測試",version:2}], archived:[], stats:{"go-test-race":{name:"go-test-race",uses:5,helpful:3,unhelpful:1,corrections:0,score:0.7}}, overlaps:[], queue:2, settings:{promotion:"review",revisionPromotion:""}, pluginDir:"~/.cce/ext/ext.skills/plugin", liveSkills:1};
-const bridge = mock ? {call: async (m,a)=> a.method==="state"?MOCK:{ok:true}, on(){}} : window.mygo;
-const call = (method,args)=>bridge.call("cce.ext.call",{ext:"ext.skills",method,args:args||{}});
+const bridge = mock ? {call: async (n,m,a)=> a.method==="state"?MOCK:{ok:true}, on(){}} : window.mygo;
+const call = (method,args)=>bridge.call("cce.Call","ext.call",{ext:"ext.skills",view:"skills",method,args:args||{}});
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let S=null, tab="cand";
@@ -71,6 +73,6 @@ $("v").onclick=async e=>{
     refresh();
   }catch(err){ alert(err.message||err); }
 };
-bridge.on("cce.ext.message",m=>{ if(m&&m.type) refresh(); });
+bridge.on("cce.ext",p=>{ const m=p&&p.ext==="ext.skills"?p.msg:null; if(m&&m.type) refresh(); });
 refresh();
 </script></body></html>

@@ -7,12 +7,17 @@
 package app
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
 	"os"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/patyhank/cc-engine/internal/ipc"
 	"github.com/patyhank/cc-engine/internal/paths"
 	"github.com/patyhank/cc-engine/pkg/model"
 )
@@ -31,24 +36,66 @@ func RunWith(d Deps) error {
 		return nil // the first instance was asked to focus itself
 	}
 	var g *gui // set once the services exist; terminals only start after that
-	svc, err := Wire(d, newPTYFactory(func(m ui.Modifiers, k ui.Key) bool { return g != nil && g.hotkey(m, k) }))
+	svc, err := WireReal(d, newPTYFactory(func(m ui.Modifiers, k ui.Key) bool { return g != nil && g.hotkey(m, k) }))
 	if err != nil {
 		return err
 	}
 	g = newGUI(svc)
 	b := NewBindings(svc)
 	b.FocusSession = func(id model.ID) { g.post(func() { g.activate(id); g.focusWindow() }) }
+	b.OpenArtifact = func(id model.ID) { g.post(func() { g.openArtifact(id) }) }
 	mygo.BindAs("cce", b)
-	mygo.SetFrontend(newFrontend())
+	mygo.SetFrontend(newFrontend(svc.Extensions))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	defer svc.Close()
 	svc.Sessions.Watch(ctx)
+	svc.Start(ctx)
 	forwardEvents(ctx, svc.Bus, broadcastEvent)
+	replayInbox(svc.Bus)
+	serveIPC(ctx, svc)
 
 	mygo.App.OnSecondInstance(func([]string, string) { g.post(g.focusWindow) })
 	mygo.App.WhenReady(g.createWindow)
 	err = mygo.App.Run()
 	svc.Sessions.CloseAll()
 	return err
+}
+
+// serveIPC starts the relay endpoint (named pipe) in the background. Hooks
+// and MCP calls of the agents' relays arrive through it.
+func serveIPC(ctx context.Context, svc *Services) {
+	go func() {
+		err := ipc.Serve(ctx, NewHandler(svc))
+		if err != nil && !errors.Is(err, ipc.ErrAlreadyRunning) {
+			log.Printf("cc-engine: ipc: %v", err)
+		}
+	}()
+}
+
+// replayInbox publishes the hook events the relays stored in paths.Inbox()
+// while the GUI was not running, then empties the file.
+func replayInbox(b interface{ Publish(model.Event) }) {
+	p := paths.Inbox()
+	f, err := os.Open(p)
+	if err != nil {
+		return
+	}
+	var evs []model.Event
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64<<10), 64<<20)
+	for sc.Scan() {
+		var ev model.Event
+		if json.Unmarshal(sc.Bytes(), &ev) == nil && ev.Kind != "" {
+			evs = append(evs, ev)
+		}
+	}
+	_ = f.Close()
+	if err := os.Truncate(p, 0); err != nil {
+		log.Printf("cc-engine: truncate inbox: %v", err)
+	}
+	for _, ev := range evs {
+		b.Publish(ev)
+	}
 }

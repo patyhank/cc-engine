@@ -170,7 +170,7 @@ func TestManifestContributions(t *testing.T) {
 			t.Errorf("tool %s incomplete", tl.Name)
 		}
 	}
-	for _, n := range []string{"council_start", "council_status", "council_result"} {
+	for _, n := range []string{"start", "status", "result"} {
 		if _, ok := tools[n]; !ok {
 			t.Errorf("missing tool %s", n)
 		}
@@ -179,10 +179,10 @@ func TestManifestContributions(t *testing.T) {
 		Required   []string       `json:"required"`
 		Properties map[string]any `json:"properties"`
 	}
-	_ = json.Unmarshal(tools["council_start"], &sch)
+	_ = json.Unmarshal(tools["start"], &sch)
 	for _, p := range []string{"problem", "context", "files", "models", "max_rounds", "focus"} {
 		if _, ok := sch.Properties[p]; !ok {
-			t.Errorf("council_start lacks %q", p)
+			t.Errorf("start lacks %q", p)
 		}
 	}
 	if len(sch.Required) != 1 || sch.Required[0] != "problem" {
@@ -224,7 +224,7 @@ func TestManifestContributions(t *testing.T) {
 
 func waitFinished(t *testing.T, x *Ext, h extapi.Host, id string) map[string]any {
 	t.Helper()
-	res := callTool(t, x, h, "council_result", map[string]any{"id": id, "wait_seconds": 15})
+	res := callTool(t, x, h, "result", map[string]any{"id": id, "wait_seconds": 15})
 	if res["finished"] != true {
 		t.Fatalf("council did not finish: %v", res)
 	}
@@ -256,7 +256,7 @@ func TestStartToolRunsPersistsAndCreatesArtifact(t *testing.T) {
 	}
 	defer x.Deactivate()
 
-	start := callTool(t, x, h, "council_start", map[string]any{"problem": "Is the tutorial OK?", "context": "ctx", "files": []string{"spec.md"}, "max_rounds": 3})
+	start := callTool(t, x, h, "start", map[string]any{"problem": "Is the tutorial OK?", "context": "ctx", "files": []string{"spec.md"}, "max_rounds": 3})
 	id, _ := start["id"].(string)
 	if id == "" {
 		t.Fatalf("start result %v", start)
@@ -329,14 +329,14 @@ func TestStatusToolAndRestartPersistence(t *testing.T) {
 	fh, h, _ := newHost(t, s)
 	x := New()
 	_ = x.Activate(context.Background(), h)
-	id := callTool(t, x, h, "council_start", map[string]any{"problem": "p", "max_rounds": 2})["id"].(string)
+	id := callTool(t, x, h, "start", map[string]any{"problem": "p", "max_rounds": 2})["id"].(string)
 	waitFinished(t, x, h, id)
-	st := callTool(t, x, h, "council_status", map[string]any{"id": id})
+	st := callTool(t, x, h, "status", map[string]any{"id": id})
 	sum := st["summary"].(map[string]any)
 	if sum["status"] != StatusDone || len(st["seats"].([]any)) != 3 {
 		t.Fatalf("status %v", st)
 	}
-	all := callTool(t, x, h, "council_status", map[string]any{})
+	all := callTool(t, x, h, "status", map[string]any{})
 	if len(all["councils"].([]any)) != 1 {
 		t.Fatalf("list %v", all)
 	}
@@ -462,7 +462,7 @@ func TestSendBackToSession(t *testing.T) {
 	x := New()
 	_ = x.Activate(context.Background(), h)
 	defer x.Deactivate()
-	id := callTool(t, x, h, "council_start", map[string]any{"problem": "p", "max_rounds": 1})["id"].(string)
+	id := callTool(t, x, h, "start", map[string]any{"problem": "p", "max_rounds": 1})["id"].(string)
 	waitFinished(t, x, h, id)
 	if _, err := x.HandleUI(context.Background(), h, "send", json.RawMessage(`{"id":"`+id+`"}`)); err != nil {
 		t.Fatal(err)

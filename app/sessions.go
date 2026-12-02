@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -43,6 +46,7 @@ type entry struct {
 	term    ptyConn
 	queue   []string
 	cleanup func()
+	tailing bool // a transcript tail loop runs for this session
 }
 
 // Manager implements core.Sessions: it owns the session list, the PTYs, the
@@ -56,6 +60,8 @@ type Manager struct {
 	order   []model.ID
 
 	// submitDelay separates the bracketed paste from the Enter that submits it.
+	ctx context.Context // set by Watch; ends the transcript tail loops
+
 	submitDelay time.Duration
 	// onChange is called (without locks held) when the session list or a
 	// state changed, so the UI can redraw.
@@ -176,17 +182,27 @@ func (m *Manager) Open(ctx context.Context, req core.OpenRequest) (model.Session
 		}
 	}
 	id := model.NewID("s")
-	plan, err := m.deps.Agents.Launch(ctx, core.LaunchRequest{
+	lr := core.LaunchRequest{
 		Agent: req.Agent, Model: req.Model, Dir: dir, ExtraDirs: extra, Session: id,
 		Prompt: req.Prompt, Images: req.Images, Resume: req.Resume,
-		Interactive: true, RelayExe: m.relayExe(),
-	})
+		Interactive: true, RelayExe: m.relayExe(), Task: req.Task,
+	}
+	if req.Task != "" && m.deps.Tasks != nil {
+		if t, ok := m.deps.Tasks.Get(req.Task); ok {
+			lr.Depth = t.Depth
+		}
+	}
+	if req.Agent == model.AgentClaude && m.deps.PluginArgs != nil {
+		lr.ExtraArgs = m.deps.PluginArgs() // skills: --plugin-dir
+	}
+	plan, err := m.deps.Agents.Launch(ctx, lr)
 	if err != nil {
 		return model.Session{}, err
 	}
 	if len(plan.Argv) == 0 {
 		return model.Session{}, errors.New("app: launch plan has no command")
 	}
+	log.Printf("cc-engine: launch %s %s (task %q depth %d): %s", req.Agent, id, req.Task, lr.Depth, logArgv(plan.Argv))
 	title := req.Title
 	if title == "" {
 		title = filepath.Base(dir)
@@ -233,12 +249,32 @@ func sameDir(a, b string) bool {
 	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
 }
 
+// logArgv renders an argv for the log: long arguments (the prompt) are cut.
+func logArgv(argv []string) string {
+	parts := make([]string, len(argv))
+	for i, a := range argv {
+		if r := []rune(a); len(r) > 120 {
+			a = string(r[:120]) + fmt.Sprintf("…(%d chars)", len(r))
+		}
+		parts[i] = strconv.Quote(a)
+	}
+	return strings.Join(parts, " ")
+}
+
 func (m *Manager) exited(id model.ID, code int) {
 	st := model.StateDone
 	if code != 0 {
 		st = model.StateError
 	}
 	m.SetState(id, st)
+	if s, ok := m.Get(id); ok {
+		note := "session ended"
+		ts := model.TaskDone
+		if code != 0 {
+			ts, note = model.TaskFailed, fmt.Sprintf("session exited with code %d", code)
+		}
+		m.finishTask(s.Task, ts, note)
+	}
 	m.publish(model.EvSessionExited, id, map[string]int{"code": code})
 }
 
@@ -363,18 +399,119 @@ func (m *Manager) HandleHook(ev model.Event) {
 		return
 	}
 	m.mu.Lock()
+	var sess model.Session
+	known := false
+	startTail := false
 	if e, ok := m.entries[id]; ok {
+		known = true
 		if h.AgentRef != "" {
 			e.sess.AgentRef = h.AgentRef
 		}
 		if h.Transcript != "" {
 			e.sess.Transcript = h.Transcript
+			if !e.tailing {
+				e.tailing, startTail = true, true
+			}
 		}
+		sess = e.sess
 	}
 	m.mu.Unlock()
 	if st, ok := stateFromHook(h); ok {
 		m.SetState(id, st)
 	}
+	if !known {
+		return
+	}
+	if sess.Transcript != "" {
+		m.ingest(sess)
+		if startTail {
+			go m.tail(id)
+		}
+	}
+	m.hookTask(sess, h)
+}
+
+// ingest reads what the agent appended to its transcript into the output pane.
+func (m *Manager) ingest(s model.Session) {
+	if m.deps.Output == nil || s.Transcript == "" {
+		return
+	}
+	if err := m.deps.Output.Ingest(s.ID, s.Agent, s.Transcript); err != nil {
+		log.Printf("cc-engine: ingest %s: %v", s.ID, err)
+	}
+}
+
+// tailInterval is how often a session's transcript is polled between hooks.
+var tailInterval = 1500 * time.Millisecond
+
+// tail polls the transcript of a session until the session is closed or the
+// app stops, so the output pane keeps up between hook events.
+func (m *Manager) tail(id model.ID) {
+	ctx := m.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	tk := time.NewTicker(tailInterval)
+	defer tk.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tk.C:
+		}
+		s, ok := m.Get(id)
+		if !ok {
+			return
+		}
+		m.ingest(s)
+	}
+}
+
+// hookTask maps a hook of a task's session to the task state: working
+// (running), waiting on the user (blocked), session ended (done unless the
+// agent reported otherwise).
+func (m *Manager) hookTask(s model.Session, h model.HookEvent) {
+	if s.Task == "" || m.deps.Tasks == nil {
+		return
+	}
+	switch h.Name {
+	case "UserPromptSubmit", "PreToolUse", "PostToolUse":
+		m.setTaskState(s.Task, model.TaskRunning, s.ID)
+	case "Notification":
+		if st, ok := stateFromHook(h); ok && st == model.StateBlocked {
+			m.setTaskState(s.Task, model.TaskBlocked, s.ID)
+		}
+	case "SessionEnd":
+		m.finishTask(s.Task, model.TaskDone, "session ended")
+	}
+}
+
+// setTaskState reports a state change to the task engine (only on change, so
+// per-tool hooks do not rewrite the task file each time).
+func (m *Manager) setTaskState(task model.ID, st model.TaskState, session model.ID) {
+	t, ok := m.deps.Tasks.Get(task)
+	if !ok || t.State == st || t.State == model.TaskProposed {
+		return
+	}
+	_ = m.deps.Tasks.Update(model.Task{ID: task, State: st, Session: session})
+}
+
+// finishTask ends a task whose session ended without a task_report. A task
+// that already reached a terminal state (reported, cancelled) is left alone
+// by the engine.
+func (m *Manager) finishTask(task model.ID, st model.TaskState, note string) {
+	if task == "" || m.deps.Tasks == nil {
+		return
+	}
+	t, ok := m.deps.Tasks.Get(task)
+	if !ok {
+		return
+	}
+	res := ""
+	if t.Result == "" {
+		res = note
+	}
+	_ = m.deps.Tasks.Update(model.Task{ID: task, State: st, Result: res})
 }
 
 func (m *Manager) byCwd(cwd string) model.ID {
@@ -419,6 +556,7 @@ func (m *Manager) Watch(ctx context.Context) {
 	if m.deps.Bus == nil {
 		return
 	}
+	m.ctx = ctx
 	ch, cancel := m.deps.Bus.Subscribe(model.EvHook)
 	go func() {
 		defer cancel()

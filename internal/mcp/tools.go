@@ -88,6 +88,15 @@ func CoreTools() []Tool {
 				},
 				"autoSendSeconds": num("Countdown before the handoff card is sent automatically. The countdown pauses as soon as the user edits the card. 0 means wait for explicit confirmation."),
 			}),
+		tool("task_report",
+			"Report the outcome of the task you were delegated (its id is in your handoff prompt and in CCE_TASK_ID). Call it once when you are finished, or when you are blocked and need the user. "+
+				"The summary is returned to whoever delegated the task. Without this call the delegator only learns that your session ended.",
+			[]string{"id", "summary"},
+			obj{
+				"id":      str("Task id from your handoff."),
+				"summary": str("What you did, the outcome against the done-when criteria, and anything the delegator must know."),
+				"status":  obj{"type": "string", "enum": []string{"done", "failed", "blocked"}, "description": "done (default), failed, or blocked when you cannot continue without the user."},
+			}),
 		tool("task_wait",
 			"Block until a delegated task finishes, becomes blocked on the user, or the timeout elapses; returns its state and result so far. "+
 				"Call it only when you have nothing else useful to do; prefer short timeouts and keep working in between.",

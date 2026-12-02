@@ -492,6 +492,102 @@ func (m *Manager) Views() []View {
 	return out
 }
 
+// ---------------------------------------------------------------- page calls and assets
+
+// ErrNoViewHandler is returned by HandleView for an extension that does not
+// implement extapi.ViewHandler.
+var ErrNoViewHandler = errors.New("exthost: extension has no view handler")
+
+// HandleView routes a page call (cce.Call "ext.call") to the extension's
+// extapi.ViewHandler. view is the calling panel/tab id and may be empty.
+func (m *Manager) HandleView(ctx context.Context, extID, view, method string, args json.RawMessage) (res any, err error) {
+	var e *entry
+	for _, x := range m.activeEntries() {
+		if x.man.ID == extID {
+			e = x
+		}
+	}
+	if e == nil {
+		return nil, fmt.Errorf("%w: %s", ErrUnknownExt, extID)
+	}
+	vh, ok := e.ext.(extapi.ViewHandler)
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", ErrNoViewHandler, extID)
+	}
+	if len(args) == 0 {
+		args = json.RawMessage("{}")
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			m.log.Error("extension view call panicked", "ext", extID, "method", method, "panic", r)
+			res, err = nil, fmt.Errorf("exthost: %s.%s crashed: %v", extID, method, r)
+		}
+	}()
+	return vh.HandleView(ctx, e.host, view, method, args)
+}
+
+// KindInfo is an artifact kind contributed by an extension.
+type KindInfo struct {
+	Ext   string             `json:"ext"`
+	Kind  model.ArtifactKind `json:"kind"`
+	Title string             `json:"title"`
+	Entry string             `json:"entry"`
+}
+
+// ArtifactKinds lists the artifact kinds of active extensions.
+func (m *Manager) ArtifactKinds() []KindInfo {
+	var out []KindInfo
+	for _, e := range m.activeEntries() {
+		for _, k := range e.man.Contributes.ArtifactKinds {
+			out = append(out, KindInfo{Ext: e.man.ID, Kind: k.Kind, Title: k.Title, Entry: k.Entry})
+		}
+	}
+	return out
+}
+
+// Asset area names used in /ext/<extension id>/<area>/<id>/<path> URLs.
+const (
+	AreaPanel = "panel" // panels and tabs; id is the view id
+	AreaKind  = "kind"  // artifact renderers; id is the artifact kind
+)
+
+// Asset returns one file of an active extension's web assets (a panel or tab
+// view, or an artifact kind renderer).
+func (m *Manager) Asset(extID, area, id, name string) ([]byte, bool) {
+	name = strings.TrimPrefix(name, "/")
+	for _, e := range m.activeEntries() {
+		if e.man.ID != extID {
+			continue
+		}
+		var sets []map[string][]byte
+		switch area {
+		case AreaPanel:
+			for _, p := range e.man.Contributes.Panels {
+				if p.ID == id {
+					sets = append(sets, p.Assets)
+				}
+			}
+			for _, p := range e.man.Contributes.Tabs {
+				if p.ID == id {
+					sets = append(sets, p.Assets)
+				}
+			}
+		case AreaKind:
+			for _, k := range e.man.Contributes.ArtifactKinds {
+				if string(k.Kind) == id {
+					sets = append(sets, k.Assets)
+				}
+			}
+		}
+		for _, s := range sets {
+			if b, ok := s[name]; ok {
+				return b, true
+			}
+		}
+	}
+	return nil, false
+}
+
 // ---------------------------------------------------------------- Host
 
 func permSet(ps []extapi.Permission) map[extapi.Permission]bool {

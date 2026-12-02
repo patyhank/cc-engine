@@ -115,7 +115,7 @@ func TestCancel(t *testing.T) {
 }
 
 func TestCoreTools(t *testing.T) {
-	want := []string{"delegate", "task_wait", "task_get", "task_supplement", "artifact_create", "artifact_update", "artifact_get", "sessions_list", "projects_list"}
+	want := []string{"delegate", "task_report", "task_wait", "task_get", "task_supplement", "artifact_create", "artifact_update", "artifact_get", "sessions_list", "projects_list"}
 	got := CoreTools()
 	if len(got) != len(want) {
 		t.Fatalf("got %d tools", len(got))

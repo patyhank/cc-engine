@@ -1,8 +1,11 @@
 "use strict";
 /* Shared bridge for the council pages.
- * Page -> Go:  window.mygo.call("cce.ext", {ext:"ext.council", method, params})
+ * Page -> Go:  window.mygo.call("cce.Call", "ext.call", {ext:"ext.council", view, method, args})
+ * Go -> page:  JS event "cce.ext" {ext, view, msg}; msg is one of the shapes below
  * Go -> page:  {type:"snapshot", state} | {type:"event", id, event} | {type:"list", councils}
  * Also runs as an artifact (window.cce.artifact) and in a plain browser (sample data). */
+/* iframes get no bridge from the host: borrow the (same-origin) parent's. */
+if(!window.mygo){try{if(window.parent!==window&&window.parent.mygo)window.mygo=window.parent.mygo}catch(e){}}
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtTok = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : String(n || 0));
@@ -31,8 +34,9 @@ function artifactState() {
 
 const Council = {
   state: null, list: [], id: "", onChange: null, standalone: false,
+  view: (/\/panel\/([^/]+)\//.exec(location.pathname) || [])[1] || "",
   async call(method, params) {
-    if (window.mygo && window.mygo.call) return window.mygo.call("cce.ext", { ext: "ext.council", method, params: params || {} });
+    if (window.mygo && window.mygo.call) return window.mygo.call("cce.Call", "ext.call", { ext: "ext.council", view: this.view, method, args: params || {} });
     return Mock.call(method, params || {});
   },
   async init(onChange) {
@@ -43,11 +47,10 @@ const Council = {
     this.id = q.get("id") || "";
     const handle = (m) => {
       if (!m || typeof m !== "object") return;
-      if (m.msg && !m.type) m = m.msg;
       if (m.type === "list") { this.list = m.councils || []; if (!this.id && this.list[0]) this.pick(this.list[0].id); else onChange(); }
       else if (m.type === "snapshot" && m.state && (!this.id || this.id === m.state.id)) { this.id = m.state.id; this.state = m.state; onChange(); }
     };
-    if (window.mygo && window.mygo.on) { window.mygo.on("cce.ext", handle); window.mygo.on("cce.ext.ext.council", handle); }
+    if (window.mygo && window.mygo.on) window.mygo.on("cce.ext", (p) => { if (p && p.ext === "ext.council") handle(p.msg); });
     window.addEventListener("message", (e) => handle(e.data));
     try { this.list = (await this.call("list")) || []; } catch (e) { this.list = []; }
     if (!this.id && this.list[0]) this.id = this.list[0].id;

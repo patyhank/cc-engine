@@ -15,19 +15,42 @@ import (
 //go:embed web
 var webFS embed.FS
 
-// frontend serves app/web, answering missing .html pages with a placeholder.
+// extAssets serves extension web assets (exthost.Manager.Asset).
+type extAssets interface {
+	Asset(ext, area, id, name string) ([]byte, bool)
+}
+
+// frontend serves app/web, answering missing .html pages with a placeholder
+// and the extensions' panels, tabs and artifact renderers under
+//
+//	/ext/<extension id>/panel/<view id>/<file>
+//	/ext/<extension id>/kind/<artifact kind>/<file>
 type frontend struct {
 	real fs.FS
+	ext  extAssets
 	mu   sync.Mutex
 	fall fstest.MapFS
 }
 
-func newFrontend() fs.FS {
+func newFrontend(ext extAssets) fs.FS {
 	sub, err := fs.Sub(webFS, "web")
 	if err != nil {
 		sub = fstest.MapFS{}
 	}
-	return &frontend{real: sub, fall: fstest.MapFS{}}
+	return &frontend{real: sub, ext: ext, fall: fstest.MapFS{}}
+}
+
+// extFile resolves an ext/... path to the extension's asset.
+func (f *frontend) extFile(name string) (fs.File, error) {
+	parts := strings.SplitN(strings.TrimPrefix(name, "ext/"), "/", 4)
+	if f.ext == nil || len(parts) < 4 {
+		return nil, fs.ErrNotExist
+	}
+	data, ok := f.ext.Asset(parts[0], parts[1], parts[2], parts[3])
+	if !ok {
+		return nil, fs.ErrNotExist
+	}
+	return fstest.MapFS{name: &fstest.MapFile{Data: data}}.Open(name)
 }
 
 func placeholderPage(name string) []byte {
@@ -36,6 +59,9 @@ func placeholderPage(name string) []byte {
 }
 
 func (f *frontend) Open(name string) (fs.File, error) {
+	if strings.HasPrefix(name, "ext/") {
+		return f.extFile(name)
+	}
 	file, err := f.real.Open(name)
 	if err == nil || !strings.HasSuffix(name, ".html") {
 		return file, err

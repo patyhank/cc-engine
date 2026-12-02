@@ -78,14 +78,15 @@ type gui struct {
 	activeProject model.ID
 	activeSession model.ID
 
-	outViews  map[model.ID]*mygo.WebView
-	splitPct  map[model.ID]*float32
-	maxTerm   map[model.ID]bool
-	panel     *mygo.WebView
-	panelURL  string
-	panelTab  int
-	panelW    float32
-	panelOpen bool
+	outViews      map[model.ID]*mygo.WebView
+	splitPct      map[model.ID]*float32
+	maxTerm       map[model.ID]bool
+	panel         *mygo.WebView
+	panelURL      string
+	panelTab      int
+	panelArtifact model.ID // artifact to preselect in the 成品 tab (ui.openArtifact)
+	panelW        float32
+	panelOpen     bool
 
 	dlg      newSessionDialog
 	models   map[model.AgentID][]string
@@ -107,6 +108,7 @@ func newGUI(svc *Services) *gui {
 		g.activeProject = ps[0].ID
 	}
 	svc.Sessions.onChange = g.invalidate
+	svc.UI.attach(g)
 	return g
 }
 
@@ -454,6 +456,9 @@ func (g *gui) paletteItems() []command.Item {
 		for _, cmd := range ex.Commands() {
 			items = append(items, command.Item{ID: "ext:" + cmd.ID, Title: cmd.Title})
 		}
+		for _, v := range ex.Views() {
+			items = append(items, command.Item{ID: "panel.ext:" + v.Panel.ID, Title: "右側面板: " + v.Panel.Title, Keywords: "extension panel"})
+		}
 	}
 	return items
 }
@@ -485,13 +490,26 @@ func (g *gui) runCommand(id string) {
 		g.pickFolder("加入資料夾", func(p string) { g.addFolder(pid, p) })
 	case strings.HasPrefix(id, "session.focus:"):
 		g.activate(model.ID(strings.TrimPrefix(id, "session.focus:")))
+	case strings.HasPrefix(id, "panel.ext:"):
+		g.revealView(strings.TrimPrefix(id, "panel.ext:"), true)
 	case strings.HasPrefix(id, "ext:"):
 		if ex := g.svc.Extensions; ex != nil {
 			cc := extapi.CommandContext{Project: g.activeProject, Session: g.activeSession}
 			cmd := strings.TrimPrefix(id, "ext:")
+			var owner string
+			for _, ci := range ex.Commands() {
+				if ci.ID == cmd {
+					owner = ci.Ext
+				}
+			}
 			go func() {
 				if err := ex.RunCommand(context.Background(), cmd, cc); err != nil {
 					g.post(func() { g.toast = err.Error() })
+					return
+				}
+				// "<x>.open" commands bring the extension's panel into view.
+				if strings.HasSuffix(cmd, ".open") {
+					g.post(func() { g.revealOwner(owner) })
 				}
 			}()
 		}
@@ -519,9 +537,9 @@ func (g *gui) panelTitles() ([]string, []string) {
 	titles := []string{"成品", "任務"}
 	views := []string{"artifacts", "tasks"}
 	if ex := g.svc.Extensions; ex != nil {
-		for _, p := range ex.Panels() {
-			titles = append(titles, p.Title)
-			views = append(views, "ext:"+p.ID)
+		for _, v := range ex.Views() { // panels first, then tabs
+			titles = append(titles, v.Panel.Title)
+			views = append(views, "ext:"+v.Panel.ID)
 		}
 	}
 	return titles, views
@@ -529,6 +547,58 @@ func (g *gui) panelTitles() ([]string, []string) {
 
 func panelURL(view string, project model.ID) string {
 	return "/panel.html?view=" + view + "&project=" + string(project)
+}
+
+// revealView selects an extension view in the right panel (opening the
+// panel). Tabs are only revealed when asked for explicitly.
+func (g *gui) revealView(viewID string, tabsToo bool) {
+	ex := g.svc.Extensions
+	if ex == nil {
+		return
+	}
+	_, views := g.panelTitles()
+	for _, v := range ex.Views() {
+		if v.Panel.ID != viewID || (v.Tab && !tabsToo) {
+			continue
+		}
+		for i, id := range views {
+			if id == "ext:"+viewID {
+				g.panelOpen, g.panelTab = true, i
+				g.invalidate()
+				return
+			}
+		}
+	}
+}
+
+// revealOwner shows the first panel (else tab) of an extension.
+func (g *gui) revealOwner(extID string) {
+	ex := g.svc.Extensions
+	if ex == nil {
+		return
+	}
+	var tab string
+	for _, v := range ex.Views() {
+		if v.Ext != extID {
+			continue
+		}
+		if !v.Tab {
+			g.revealView(v.Panel.ID, false)
+			return
+		}
+		if tab == "" {
+			tab = v.Panel.ID
+		}
+	}
+	if tab != "" {
+		g.revealView(tab, true)
+	}
+}
+
+// openArtifact shows an artifact in the 成品 tab of the right panel.
+func (g *gui) openArtifact(id model.ID) {
+	g.panelOpen, g.panelTab, g.panelArtifact = true, 0, id
+	g.invalidate()
 }
 
 func (g *gui) panelView() *mygo.WebView {
@@ -815,6 +885,12 @@ func (g *gui) rightPanel(c *ui.Context, snap snapshot) {
 		g.panelTab = 0
 	}
 	g.panelURL = panelURL(views[g.panelTab], g.activeProject)
+	switch {
+	case g.panelTab == 0 && g.panelArtifact != "":
+		g.panelURL += "&artifact=" + string(g.panelArtifact)
+	case strings.HasPrefix(views[g.panelTab], "ext:"):
+		g.panelURL += "&session=" + string(g.activeSession)
+	}
 	view := g.panelView()
 	if view != nil {
 		if cur := view.Page().URL(); cur != "" && !strings.HasSuffix(cur, g.panelURL) {
@@ -850,6 +926,9 @@ func (g *gui) statusBar(c *ui.Context, snap snapshot) {
 				state += fmt.Sprintf(" · 佇列 %d", n)
 			}
 			item(state, stateColor(s.State))
+		}
+		for _, t := range g.svc.UI.statusTexts() {
+			item(t, colDim)
 		}
 		ui.Row(c).Grow(1)
 		item("額度 —", colDim)

@@ -25,12 +25,27 @@
   var tabs = [{ id: "artifacts", label: "成品" }, { id: "tasks", label: "任務" }];
   if (viewParam.indexOf("ext:") === 0) tabs.push({ id: viewParam, label: "擴充 " + viewParam.slice(4) });
 
+  /* Extension panels are served by the app under /ext/<extension>/panel/<view>/<entry>;
+   * the pages borrow this window's bridge (iframes get none of their own). */
+  function mountExt(root, viewId) {
+    var fr = h("iframe", { style: "flex:1;border:0;width:100%", title: viewId });
+    root.appendChild(fr);
+    cce.call("ext.views").then(function (vs) {
+      var v = (vs || []).filter(function (x) { return x.panel && x.panel.id === viewId; })[0];
+      if (!v) { root.replaceChildren(h("div", { class: "empty" }, "找不到擴充面板 " + viewId)); return; }
+      var btn = tabsEl.querySelector('[data-view="ext:' + viewId + '"]');
+      if (btn && btn.firstChild) btn.firstChild.textContent = v.panel.title || viewId;
+      fr.src = "ext/" + encodeURIComponent(v.ext) + "/panel/" + encodeURIComponent(viewId) + "/" + v.panel.entry +
+        "?project=" + encodeURIComponent(ctx.project) + "&session=" + encodeURIComponent(q.get("session") || "");
+    }, function (e) { root.replaceChildren(h("div", { class: "empty" }, "擴充面板載入失敗：" + (e && e.message || e))); });
+  }
+
   function show(id) {
     if (!mounted[id]) {
       var root = h("div", { class: "view hidden", role: "tabpanel" });
       viewEl.appendChild(root);
       mounted[id] = root;
-      if (id.indexOf("ext:") === 0) root.appendChild(h("iframe", { src: "ext.html?id=" + encodeURIComponent(id.slice(4)), style: "flex:1;border:0;width:100%", title: id }));
+      if (id.indexOf("ext:") === 0) mountExt(root, id.slice(4));
       else cce.views[id].mount(root, ctx);
     }
     Object.keys(mounted).forEach(function (k) { mounted[k].classList.toggle("hidden", k !== id); });

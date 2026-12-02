@@ -440,8 +440,12 @@ func extractJSON(s string) string {
 
 // ---------------------------------------------------------------- panel
 
-// HandlePanel serves the panel page's requests (the app routes
-// cce.ext.call{ext:"ext.rootcause", method, args} here).
+// HandleView implements extapi.ViewHandler (cce.Call "ext.call" from the panel).
+func (e *Ext) HandleView(ctx context.Context, _ extapi.Host, view, method string, args json.RawMessage) (any, error) {
+	return e.HandlePanel(ctx, view, method, args)
+}
+
+// HandlePanel serves the panel page's requests.
 func (e *Ext) HandlePanel(ctx context.Context, view, method string, args json.RawMessage) (any, error) {
 	switch method {
 	case "state":

@@ -12,7 +12,8 @@
     return r;
   }
   cce.call = function (method, args) {
-    return Promise.resolve(w.mygo.call("cce." + method, args || {})).then(norm);
+    /* MyGo binds one Go method, "cce.Call"(method, args), because Bind cannot spell dotted names. */
+    return Promise.resolve(w.mygo.call("cce.Call", method, args || {})).then(norm);
   };
   /* Go sends model.Event as JSON on "cce.event"; data may be a nested object. */
   cce.onEvent = function (fn) {

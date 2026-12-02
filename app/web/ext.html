@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>擴充</title>
+<link rel="stylesheet" href="common.css">
+</head><body>
+<div id="m" class="empty">載入中…</div>
+<script src="mock.js"></script>
+<script src="md.js"></script>
+<script src="common.js"></script>
+<script>
+/* Full-window extension tab: ext.html?id=<view id> resolves the view through
+ * the bridge and navigates to the page the app serves under /ext/... */
+(function () {
+  var id = cce.q.get("id") || "", m = document.getElementById("m");
+  cce.call("ext.views").then(function (vs) {
+    var v = (vs || []).filter(function (x) { return x.panel && x.panel.id === id; })[0];
+    if (!v) { m.textContent = "找不到擴充檢視 " + id; return; }
+    location.replace("ext/" + encodeURIComponent(v.ext) + "/panel/" + encodeURIComponent(id) + "/" + v.panel.entry + location.search);
+  }, function (e) { m.textContent = "載入失敗：" + (e && e.message || e); });
+})();
+</script>
+</body></html>

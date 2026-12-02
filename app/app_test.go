@@ -7,12 +7,16 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/transfer"
+	"github.com/patyhank/cc-engine/ext/council"
 	"github.com/patyhank/cc-engine/internal/core"
+	"github.com/patyhank/cc-engine/internal/ipc"
+	"github.com/patyhank/cc-engine/internal/mcp"
 	"github.com/patyhank/cc-engine/pkg/extapi"
 	"github.com/patyhank/cc-engine/pkg/model"
 )
@@ -437,7 +441,7 @@ func TestHandlerHookPublishesAndDrivesState(t *testing.T) {
 	defer off()
 	h := NewHandler(svc)
 	payload := json.RawMessage(`{"session_id":"native-1","transcript_path":"/t.jsonl","cwd":"x","prompt":"hi"}`)
-	if _, err := h.Hook(ctx, HookParams{Agent: "claude", Event: "UserPromptSubmit", Session: string(s.ID), Payload: payload}); err != nil {
+	if _, err := h.Hook(ctx, ipc.HookRequest{Agent: "claude", Event: "UserPromptSubmit", Session: string(s.ID), Payload: payload}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -465,27 +469,60 @@ func TestHandlerMCP(t *testing.T) {
 	s := openTest(t, svc)
 	h := NewHandler(svc)
 	tools, _ := h.MCPTools(context.Background(), string(s.ID))
-	if len(tools) == 0 || tools[0].Name != "delegate" || !json.Valid(tools[0].InputSchema) {
+	if len(tools) < len(mcp.CoreTools()) || tools[0].Name != "delegate" || !json.Valid(tools[0].InputSchema) {
 		t.Fatalf("tools = %+v", tools)
 	}
-	res, err := h.MCPCall(context.Background(), string(s.ID), "delegate", json.RawMessage(`{"title":"修 bug","goal":"fix it","isolate":true,"summary":"ctx"}`))
-	if err != nil || res.IsError {
-		t.Fatalf("delegate: %+v %v", res, err)
+	call := func(name, args string) ipc.CallResult {
+		res, err := h.MCPCall(context.Background(), ipc.CallRequest{Session: string(s.ID), Name: name, Arguments: json.RawMessage(args)})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		return res
+	}
+	res := call("delegate", `{"title":"修 bug","goal":"fix it","isolate":true,"summary":"ctx"}`)
+	if res.IsError {
+		t.Fatalf("delegate: %+v", res)
+	}
+	if out := svc.Output.List(s.ID, 0); len(out) != 1 || out[0].Kind != model.OutHandoff || out[0].Ref == "" || out[0].Text != "修 bug" {
+		t.Fatalf("handoff output item = %+v", out)
 	}
 	l := svc.Tasks.List()
 	if len(l) != 1 || l[0].Title != "修 bug" || l[0].Project != s.Project || l[0].ProposedBy != s.ID || l[0].Handoff.Summary != "ctx" {
 		t.Fatalf("tasks = %+v", l)
 	}
-	if res, _ := h.MCPCall(context.Background(), string(s.ID), "delegate", json.RawMessage(`{}`)); !res.IsError {
+	if res := call("delegate", `{}`); !res.IsError {
 		t.Fatal("missing title/goal must be an error result")
 	}
-	if res, _ := h.MCPCall(context.Background(), string(s.ID), "nope", nil); !res.IsError {
+	if res := call("nope", ``); !res.IsError {
 		t.Fatal("unknown tool must be an error result")
+	}
+	// task_report ends the task with the agent's summary; task_get shows it.
+	if res := call("task_report", `{"id":"`+string(l[0].ID)+`","summary":"all done"}`); res.IsError {
+		t.Fatalf("task_report: %+v", res)
+	}
+	if got, _ := svc.Tasks.Get(l[0].ID); got.State != model.TaskDone || got.Result != "all done" {
+		t.Fatalf("task after report = %+v", got)
+	}
+	if res := call("task_get", `{"id":"`+string(l[0].ID)+`"}`); res.IsError || !strings.Contains(res.Content[0].Text, "all done") {
+		t.Fatalf("task_get: %+v", res)
+	}
+	// artifacts and listings route to the stores.
+	if res := call("artifact_create", `{"kind":"markdown","title":"plan","files":{"index":"# hi"}}`); res.IsError {
+		t.Fatalf("artifact_create: %+v", res)
+	}
+	if arts := svc.Artifacts.List(s.ID); len(arts) != 1 || arts[0].Session != s.ID || arts[0].Project != s.Project {
+		t.Fatalf("artifacts = %+v", arts)
+	}
+	if res := call("sessions_list", `{}`); res.IsError || !strings.Contains(res.Content[0].Text, string(s.ID)) {
+		t.Fatalf("sessions_list: %+v", res)
+	}
+	if res := call("projects_list", ``); res.IsError || !strings.Contains(res.Content[0].Text, "proj") {
+		t.Fatalf("projects_list: %+v", res)
 	}
 }
 
 func TestFrontendPlaceholder(t *testing.T) {
-	f := newFrontend()
+	f := newFrontend(nil)
 	file, err := f.Open("output.html")
 	if err != nil {
 		t.Fatalf("missing pages must get a placeholder: %v", err)
@@ -493,5 +530,91 @@ func TestFrontendPlaceholder(t *testing.T) {
 	file.Close()
 	if _, err := f.Open("missing.js"); err == nil {
 		t.Fatal("only html pages get placeholders")
+	}
+}
+
+// ---- real wiring
+
+func TestWireRealExtensionsAndAssets(t *testing.T) {
+	t.Setenv("CCE_HOME", t.TempDir())
+	svc, err := WireReal(Deps{RelayExe: "cc-engine"}, func(termSpec) (ptyConn, error) { return &fakeTerm{}, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+	var board, hall, kind bool
+	for _, v := range svc.Extensions.Views() {
+		board = board || (v.Ext == "ext.council" && v.Panel.ID == "council.board" && !v.Tab)
+		hall = hall || (v.Ext == "ext.council" && v.Panel.ID == "council.hall" && v.Tab)
+	}
+	for _, k := range svc.Extensions.ArtifactKinds() {
+		kind = kind || k.Kind == "council"
+	}
+	if !board || !hall || !kind {
+		t.Fatalf("views/kinds missing: board=%v hall=%v kind=%v", board, hall, kind)
+	}
+	// extension pages are served under /ext/<id>/...
+	f := newFrontend(svc.Extensions)
+	file, err := f.Open("ext/ext.council/panel/council.board/board.html")
+	if err != nil {
+		t.Fatalf("ext asset: %v", err)
+	}
+	file.Close()
+	if _, err := f.Open("ext/ext.council/panel/nope/board.html"); err == nil {
+		t.Fatal("unknown view must not be served")
+	}
+	// a page call reaches the extension's ViewHandler
+	b := NewBindings(svc)
+	got, err := b.Call(context.Background(), "ext.call", json.RawMessage(`{"ext":"ext.council","view":"council.board","method":"list","args":{}}`))
+	if err != nil {
+		t.Fatalf("ext.call: %v", err)
+	}
+	if _, ok := got.([]council.Summary); !ok && got != nil {
+		t.Fatalf("ext.call list = %#v", got)
+	}
+	if _, err := b.Call(context.Background(), "ext.call", json.RawMessage(`{"ext":"ext.nope","method":"x"}`)); err == nil {
+		t.Fatal("unknown extension must fail")
+	}
+	// the core tools and the extensions' tools are both listed
+	tools, _ := NewHandler(svc).MCPTools(context.Background(), "s-x")
+	names := map[string]bool{}
+	for _, tl := range tools {
+		names[tl.Name] = true
+	}
+	for _, want := range []string{"delegate", "task_report", "artifact_create", "council_start", "rootcause_analyze"} {
+		if !names[want] {
+			t.Errorf("tool %s not offered (have %v)", want, names)
+		}
+	}
+}
+
+func TestHookDrivesTaskAndTranscript(t *testing.T) {
+	svc, _ := newTestServices(t)
+	dir := t.TempDir()
+	p, _ := svc.Projects.Create("proj", dir)
+	task, err := svc.Tasks.Propose(context.Background(), "", extapi.Proposal{Title: "t", Goal: "g", Project: p.ID, Folder: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Tasks.Confirm(context.Background(), task.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	s, err := svc.Sessions.Open(context.Background(), core.OpenRequest{Project: p.ID, Folder: dir, Dir: dir, Agent: model.AgentClaude, Task: task.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.Tasks.Update(model.Task{ID: task.ID, State: model.TaskRunning, Session: s.ID})
+	raw, _ := json.Marshal(model.HookEvent{Agent: model.AgentClaude, Name: "Notification", Message: "permission needed", Transcript: filepath.Join(dir, "t.jsonl")})
+	svc.Sessions.HandleHook(model.Event{Kind: model.EvHook, Session: s.ID, Data: raw})
+	if got, _ := svc.Tasks.Get(task.ID); got.State != model.TaskBlocked {
+		t.Fatalf("notification must block the task, got %s", got.State)
+	}
+	if got, _ := svc.Sessions.Get(s.ID); got.Transcript == "" {
+		t.Fatal("transcript path not recorded")
+	}
+	raw, _ = json.Marshal(model.HookEvent{Agent: model.AgentClaude, Name: "SessionEnd"})
+	svc.Sessions.HandleHook(model.Event{Kind: model.EvHook, Session: s.ID, Data: raw})
+	if got, _ := svc.Tasks.Get(task.ID); got.State != model.TaskDone {
+		t.Fatalf("session end must finish the task, got %s", got.State)
 	}
 }

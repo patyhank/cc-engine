@@ -27,7 +27,8 @@ type taskInfo struct {
 }
 
 // WithTask records the task (and delegation depth) a launch belongs to; Launch
-// exports them as CCE_TASK_ID / CCE_DEPTH. LaunchRequest has no such fields.
+// exports them as CCE_TASK_ID / CCE_DEPTH. LaunchRequest.Task/Depth take
+// precedence when set; this stays for callers that only hold a context.
 func WithTask(ctx context.Context, task model.ID, depth int) context.Context {
 	return context.WithValue(ctx, taskKey{}, taskInfo{task, depth})
 }
@@ -202,6 +203,9 @@ func (s *Service) Launch(ctx context.Context, req core.LaunchRequest) (core.Laun
 		req.Session = model.NewID("s")
 	}
 	ti, _ := ctx.Value(taskKey{}).(taskInfo)
+	if req.Task != "" || req.Depth > 0 {
+		ti = taskInfo{req.Task, req.Depth}
+	}
 	b := &buildIn{LaunchRequest: req, Bin: bin, RunDir: paths.RunDir(string(req.Session)), Task: ti.task, Depth: ti.depth, s: s}
 	b.out.Dir = req.Dir
 	b.env("CCE_SESSION=" + string(req.Session))
@@ -237,27 +241,9 @@ func (s *Service) build(b *buildIn) error {
 }
 
 // ---------------------------------------------------------------- hooks / mcp json
-
-// HookEvents are the normalized hook names cc-engine listens to.
-var HookEvents = []string{"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification", "Stop", "SessionEnd"}
-
-// HookCommand is the command line an agent runs for one hook event. The path
-// uses forward slashes so it survives the bash that Claude Code runs hooks in.
-func HookCommand(relayExe, agent, event string) string {
-	return `"` + filepath.ToSlash(relayExe) + `" hook ` + agent + " " + event
-}
-
-// HookSettings is a Claude-format settings object (also understood by grok's
-// hook files) whose hooks call "<relay> hook <agent> <Event>". Bridge may reuse it.
-func HookSettings(relayExe, agent string) map[string]any {
-	hooks := map[string]any{}
-	for _, ev := range HookEvents {
-		hooks[ev] = []any{map[string]any{
-			"hooks": []any{map[string]any{"type": "command", "command": HookCommand(relayExe, agent, ev)}},
-		}}
-	}
-	return map[string]any{"hooks": hooks}
-}
+//
+// Hook command lines and per-agent hook settings live in internal/hooks (the
+// single source of truth); builders call hooks.Build*.
 
 // mcpArgs is the stdio MCP relay command line after the executable.
 func mcpArgs(session model.ID) []string { return []string{"mcp", "--session", string(session)} }

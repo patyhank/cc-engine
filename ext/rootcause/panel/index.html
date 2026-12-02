@@ -19,9 +19,11 @@ h2{margin:10px 8px 4px;font-size:11px;color:var(--dim);font-weight:600;letter-sp
 <h2>提醒</h2><div id="reminders"></div>
 <h2 id="dh">缺陷知識庫</h2><div id="defects"></div>
 <script>
+/* iframes get no bridge from the host: borrow the (same-origin) parent's. */
+if(!window.mygo){try{if(window.parent!==window&&window.parent.mygo)window.mygo=window.parent.mygo}catch(e){}}
 const mock = !window.mygo;
 const bridge = mock ? {
-  call: async (m, a) => {
+  call: async (n, m, a) => {
     if (a && a.method === "state") return {reminders:[{time:new Date().toISOString(),session:"s-1",reason:"surface_patch",text:"**根因提醒**　這次修改看起來像表面修補：吞掉例外 ×1。"}],
       defects:[{id:"d-1",symptom:"併發登出時偶發 401",cause:"token 刷新沒有鎖",fixKind:"root_fix",depth:3,tags:["race"],module:"auth",time:new Date().toISOString()}]};
     return [];
@@ -29,7 +31,7 @@ const bridge = mock ? {
 } : window.mygo;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const call = (method, args) => bridge.call("cce.ext.call", {ext:"ext.rootcause", method, args});
+const call = (method, args) => bridge.call("cce.Call", "ext.call", {ext:"ext.rootcause", view:"rootcause", method, args});
 function renderReminders(list){
   $("reminders").innerHTML = list.length ? list.slice().reverse().map(r =>
     '<div class="card"><div class="row"><span class="warn">'+esc(r.reason)+'</span><span class="dim mono grow">'+esc(r.session)+'</span><span class="dim">'+new Date(r.time).toLocaleTimeString()+'</span></div>'+
@@ -51,6 +53,6 @@ async function refresh(){ const s = await call("state", {}); renderReminders(s.r
 $("go").onclick = async () => { const q=$("q").value.trim(); if(!q) return refresh(); renderDefects(await call("search",{query:q}), "搜尋結果"); };
 $("q").onkeydown = e => { if(e.key==="Enter") $("go").click(); };
 $("rca").onclick = () => call("start", {session: new URLSearchParams(location.search).get("session")||""}).catch(e=>alert(e.message||e));
-bridge.on("cce.ext.message", m => { if (m && (m.type==="reminder"||m.type==="defect")) refresh(); });
+bridge.on("cce.ext", p => { const m = p && p.ext==="ext.rootcause" ? p.msg : null; if (m && (m.type==="reminder"||m.type==="defect")) refresh(); });
 refresh();
 </script></body></html>

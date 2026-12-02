@@ -5,6 +5,8 @@
   var ICON = { markdown: "¶", html: "◇", mermaid: "⌬", image: "▨", plan: "☑" };
   var KIND = { markdown: "文件", html: "網頁", mermaid: "圖表", image: "圖片", plan: "計畫" };
   var RENDERER = { markdown: "markdown", html: "html", mermaid: "mermaid", image: "image", plan: "plan" };
+  var EXTKIND = {}; /* kind -> {url, title}, filled from ext.kinds */
+  function hasRenderer(k) { return !!(RENDERER[k] || EXTKIND[k]); }
   var TEXTKIND = { markdown: 1, html: 1, mermaid: 1, plan: 1 };
 
   /* ---------------------------------------------------------------- helpers */
@@ -55,6 +57,13 @@
   /* ---------------------------------------------------------------- view */
   cce.views.artifacts = {
     mount: function (root, ctx) {
+      cce.call("ext.kinds").then(function (ks) {
+        (ks || []).forEach(function (k) {
+          EXTKIND[k.kind] = { url: "ext/" + encodeURIComponent(k.ext) + "/kind/" + encodeURIComponent(k.kind) + "/" + k.entry, title: k.title };
+          KIND[k.kind] = KIND[k.kind] || k.title;
+        });
+        if (cur && EXTKIND[cur.kind]) renderViewer();
+      }, function () {});
       var list = [], cur = null, ver = 0, tab = cce.q.get("tab") || "preview", file = "index", pending = null;
       var firstSel = true, frame = null, frameReady = false, frameMsg = null, comOpen = false, selLines = null, imgs = null, picker = null;
       var listEl = h("div", { class: "alist", role: "listbox", "aria-label": "成品列表" });
@@ -134,7 +143,7 @@
         var v = curVer();
         var textual = !!TEXTKIND[cur.kind] || (v && fileNames(v).every(function (n) { return isTextFile(v.files[n]); }));
         if (cur.kind === "image") { if (tab === "code") tab = "preview"; }
-        if (!RENDERER[cur.kind] && tab === "preview") tab = "code";
+        if (!hasRenderer(cur.kind) && tab === "preview") tab = "code";
         el.ver = h("select", { "aria-label": "版本", onchange: function () { ver = +el.ver.value; selLines = null; pending = null; renderViewer(); } },
           cur.versions.slice().reverse().map(function (x) {
             return h("option", { value: x.n, selected: x.n === ver }, "v" + x.n + " · " + (x.author || "") + (x.note ? " · " + x.note : ""));
@@ -153,7 +162,7 @@
           h("strong", { class: "ellipsis grow", title: cur.title }, cur.title), h("span", { class: "badge" }, KIND[cur.kind] || cur.kind),
           el.ver,
           h("div", { class: "vtabs", role: "tablist" },
-            tabBtn("preview", "預覽", !RENDERER[cur.kind]), tabBtn("code", "程式碼", !textual || cur.kind === "image"), tabBtn("diff", "差異", !hasPrev || !textual)),
+            tabBtn("preview", "預覽", !hasRenderer(cur.kind)), tabBtn("code", "程式碼", !textual || cur.kind === "image"), tabBtn("diff", "差異", !hasPrev || !textual)),
           el.fileSel));
         el.body = h("div", { class: "vbody" });
         viewer.appendChild(el.body);
@@ -182,7 +191,23 @@
         }
         return m;
       }
+      /* Extension renderers read window.cce.artifact (see pkg/extapi.ArtifactKind): the page is
+       * fetched from /ext/..., given the artifact through an injected script, and shown via srcdoc
+       * (same origin, so it can borrow this window's bridge). */
+      function extPreview(ek) {
+        var f = h("iframe", { class: "pv", title: "預覽：" + cur.title });
+        f.setAttribute("sandbox", "allow-scripts allow-same-origin");
+        frame = f; frameMsg = null; frameReady = false;
+        el.body.appendChild(f);
+        var data = JSON.stringify({ artifact: cur, version: ver }).replace(/</g, "\\u003c");
+        fetch(ek.url).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); }).then(function (html) {
+          var inj = "<script>window.cce=" + data + ";<\/script>";
+          html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, function (m) { return m + inj; }) : inj + html;
+          if (frame === f) f.srcdoc = html;
+        }, function (e) { cce.toast("載入擴充預覽失敗：" + (e && e.message || e), "err"); });
+      }
       function preview() {
+        if (!RENDERER[cur.kind] && EXTKIND[cur.kind]) return extPreview(EXTKIND[cur.kind]);
         frame = h("iframe", { class: "pv", src: "renderers/" + RENDERER[cur.kind] + ".html", title: "預覽：" + cur.title });
         /* html artifacts get a second, scriptable sandbox inside html.html; this one only hosts our own pages */
         frame.setAttribute("sandbox", "allow-scripts allow-same-origin");

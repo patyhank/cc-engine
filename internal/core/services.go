@@ -29,6 +29,9 @@ type LaunchRequest struct {
 	Resume      string   // agent's own session id to resume
 	Interactive bool     // TUI in a PTY (true) or headless print/exec (false)
 	RelayExe    string   // absolute path of cc-engine.exe, for MCP/hooks injection
+	Task        model.ID // task this launch works on (exported as CCE_TASK_ID)
+	Depth       int      // delegation depth of that task (exported as CCE_DEPTH)
+	ExtraArgs   []string // extra CLI flags inserted before the prompt (claude: --plugin-dir); other agents ignore them
 }
 
 // LaunchPlan is a zero-footprint command line: all integration is injected
@@ -100,6 +103,7 @@ type WorktreeCreate struct {
 	CopyFiles    []string
 	Setup        []string // shell commands run inside the new worktree
 	CarryChanges bool
+	Hint         string // optional English slug hint for the branch name (the delegate tool's branchHint)
 }
 
 type WorktreeInfo struct {

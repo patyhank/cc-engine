@@ -123,6 +123,13 @@ func New() *Ext { return &Ext{runs: map[string]*run{}} }
 
 var _ extapi.Extension = (*Ext)(nil)
 var _ ViewHandler = (*Ext)(nil)
+var _ extapi.ViewHandler = (*Ext)(nil)
+
+// HandleView implements extapi.ViewHandler: the pages' calls arrive as
+// cce.Call("ext.call", {ext, view, method, args}) and are served by HandleUI.
+func (x *Ext) HandleView(ctx context.Context, h extapi.Host, view, method string, args json.RawMessage) (any, error) {
+	return x.HandleUI(ctx, h, method, args)
+}
 
 // Manifest implements extapi.Extension.
 func (x *Ext) Manifest() extapi.Manifest {
@@ -523,7 +530,7 @@ func (x *Ext) cmdOpen(ctx context.Context, h extapi.Host, c extapi.CommandContex
 
 func (x *Ext) mcpTools() []extapi.MCPTool {
 	return []extapi.MCPTool{
-		{Name: "council_start", Description: "Start an adversarial multi-model council review of a problem. Seats are created automatically. Returns the council id immediately; poll council_status and read council_result.",
+		{Name: "start", Description: "Start an adversarial multi-model council review of a problem. Seats are created automatically. Returns the council id immediately; poll council_status and read council_result.",
 			InputSchema: json.RawMessage(`{"type":"object","required":["problem"],"properties":{
 "problem":{"type":"string","description":"What the council must decide or review"},
 "context":{"type":"string","description":"Background the seats need"},
@@ -542,7 +549,7 @@ func (x *Ext) mcpTools() []extapi.MCPTool {
 				}
 				return map[string]any{"id": id, "status": StatusPlanning, "hint": "poll council_status {id}, then council_result {id}"}, nil
 			}},
-		{Name: "council_status", Description: "Progress of a council (round, phase, major/minor per round, seats, tokens). Without id lists all councils.",
+		{Name: "status", Description: "Progress of a council (round, phase, major/minor per round, seats, tokens). Without id lists all councils.",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{"id":{"type":"string"}}}`),
 			Handle: func(ctx context.Context, h extapi.Host, caller model.ID, in json.RawMessage) (any, error) {
 				var a struct {
@@ -569,7 +576,7 @@ func (x *Ext) mcpTools() []extapi.MCPTool {
 				}
 				return map[string]any{"summary": summarize(st), "seats": seats, "openIssues": open, "error": st.Error}, nil
 			}},
-		{Name: "council_result", Description: "Final report of a finished council (markdown). While it still runs, returns its status; wait_seconds (max 50) blocks until it finishes.",
+		{Name: "result", Description: "Final report of a finished council (markdown). While it still runs, returns its status; wait_seconds (max 50) blocks until it finishes.",
 			InputSchema: json.RawMessage(`{"type":"object","required":["id"],"properties":{"id":{"type":"string"},"wait_seconds":{"type":"integer"}}}`),
 			Handle: func(ctx context.Context, h extapi.Host, caller model.ID, in json.RawMessage) (any, error) {
 				var a struct {

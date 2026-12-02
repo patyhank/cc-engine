@@ -59,15 +59,21 @@ an interface with those three methods, implemented in app by forwarding to tasks
 
 ## Frontend contract (app/web, owner: web; Go bindings in app, owner: app)
 Pages are plain HTML/JS embedded with mygo.SetFrontend and shown in MyGo WebViews.
-- JS -> Go: `await window.mygo.call("cce.<method>", args)`; Go side registers each with mygo.Bind.
+- JS -> Go: `await window.mygo.call("cce.Call", method, args)` (MyGo Bind cannot spell dotted names, so the
+  one bound method "cce.Call" dispatches on the contract method name below; app/web/common.js wraps it as
+  `cce.call(method, args)`). Extension pages use the same bridge: `ext.call {ext, view, method, args}` is routed by
+  exthost to the extension's optional `extapi.ViewHandler.HandleView`; `ext.views`, `ext.kinds`, `ui.openArtifact{id}`
+  also exist. Extension pages are served under `/ext/<ext id>/panel/<view id>/<file>` and
+  `/ext/<ext id>/kind/<artifact kind>/<file>`; inside iframes (which get no bridge) they borrow `window.parent.mygo`.
   Methods: projects.list, sessions.list, output.list{session,limit}, tasks.list{project},
   tasks.get{id}, tasks.confirm{id,edit?}, tasks.hold{id}, tasks.cancel{id},
   tasks.supplement{id,text,images,interrupt}, artifacts.list{project,session},
   artifacts.get{id}, artifacts.comment{id,version,anchor,text,images},
   artifacts.send{id,target:{agent,model,session?}}, agents.list, attachments.save{dataURL}
   -> {path}, ui.focusSession{id}.
-- Go -> JS: one event `cce.event` carrying model.Event (JSON). Pages subscribe with
-  `window.mygo.on("cce.event", fn)`.
+- Go -> JS: `cce.event` carrying model.Event (JSON); `cce.ext` carrying {ext, view, msg} for
+  `UI().Post` (a map msg with `"open": true` also reveals the panel). Pages subscribe with
+  `window.mygo.on(name, fn)`.
 - Views: `output.html?session=<id>` (top pane), `panel.html?view=artifacts|tasks|ext:<id>&project=<id>`
   (right panel), `ext.html?id=<extension view id>` (full tabs). Each page must also run in a
   plain browser with a mock bridge (`app/web/mock.js`, enabled when window.mygo is missing).

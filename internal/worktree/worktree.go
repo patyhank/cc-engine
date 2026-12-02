@@ -177,6 +177,9 @@ func (m *Manager) CreateWithHint(ctx context.Context, opts core.WorktreeCreate, 
 		return res, fmt.Errorf("not a git repository: %s: %w", opts.Repo, err)
 	}
 	repo = filepath.Clean(repo)
+	if hint == "" {
+		hint = opts.Hint
+	}
 
 	branch := opts.Branch
 	if branch == "" {

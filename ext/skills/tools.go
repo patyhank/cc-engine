@@ -84,8 +84,12 @@ func (e *Ext) Feedback(session model.ID, name string, helpful bool, note string)
 	return map[string]any{"ok": true, "score": s.Score}, nil
 }
 
-// HandlePanel serves the panel page (the app routes
-// cce.ext.call{ext:"ext.skills", method, args} here).
+// HandleView implements extapi.ViewHandler (cce.Call "ext.call" from the panel).
+func (e *Ext) HandleView(ctx context.Context, _ extapi.Host, view, method string, args json.RawMessage) (any, error) {
+	return e.HandlePanel(ctx, view, method, args)
+}
+
+// HandlePanel serves the panel page.
 func (e *Ext) HandlePanel(ctx context.Context, view, method string, args json.RawMessage) (any, error) {
 	var a struct {
 		ID      model.ID `json:"id"`

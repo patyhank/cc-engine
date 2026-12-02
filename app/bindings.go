@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/patyhank/cc-engine/internal/core"
+	"github.com/patyhank/cc-engine/internal/exthost"
 	"github.com/patyhank/cc-engine/internal/paths"
 	"github.com/patyhank/cc-engine/pkg/extapi"
 	"github.com/patyhank/cc-engine/pkg/model"
@@ -25,11 +26,17 @@ import (
 //
 // Call dispatches on the contract method name (projects.list, sessions.list,
 // output.list, tasks.*, artifacts.*, agents.list, attachments.save,
-// ui.focusSession). Names listed by Methods().
+// ui.focusSession, ui.openArtifact, ext.views, ext.kinds, ext.call). Names
+// listed by Methods().
+//
+// ext.call {ext, view, method, args} is how an extension's own pages reach
+// the extension (exthost -> extapi.ViewHandler.HandleView).
 type Bindings struct {
 	s *Services
 	// FocusSession is set by the GUI for ui.focusSession.
 	FocusSession func(id model.ID)
+	// OpenArtifact is set by the GUI for ui.openArtifact.
+	OpenArtifact func(id model.ID)
 
 	once  sync.Once
 	table map[string]func(ctx context.Context, raw json.RawMessage) (any, error)
@@ -228,6 +235,46 @@ func (b *Bindings) build() {
 			return nil, err
 		}
 		return map[string]string{"path": p}, nil
+	}
+	t["ui.openArtifact"] = func(_ context.Context, raw json.RawMessage) (any, error) {
+		a, err := decode[idArgs](raw)
+		if err != nil {
+			return nil, err
+		}
+		if _, ok := s.Artifacts.Get(a.ID); !ok {
+			return nil, errors.New("artifact not found")
+		}
+		if b.OpenArtifact != nil {
+			b.OpenArtifact(a.ID)
+		}
+		return nil, nil
+	}
+	t["ext.views"] = func(context.Context, json.RawMessage) (any, error) {
+		if s.Extensions == nil {
+			return []exthost.View{}, nil
+		}
+		return nonNil(s.Extensions.Views()), nil
+	}
+	t["ext.kinds"] = func(context.Context, json.RawMessage) (any, error) {
+		if s.Extensions == nil {
+			return []exthost.KindInfo{}, nil
+		}
+		return nonNil(s.Extensions.ArtifactKinds()), nil
+	}
+	t["ext.call"] = func(ctx context.Context, raw json.RawMessage) (any, error) {
+		a, err := decode[struct {
+			Ext    string          `json:"ext"`
+			View   string          `json:"view"`
+			Method string          `json:"method"`
+			Args   json.RawMessage `json:"args"`
+		}](raw)
+		if err != nil {
+			return nil, err
+		}
+		if s.Extensions == nil {
+			return nil, errors.New("no extensions")
+		}
+		return s.Extensions.HandleView(ctx, a.Ext, a.View, a.Method, a.Args)
 	}
 	t["ui.focusSession"] = func(_ context.Context, raw json.RawMessage) (any, error) {
 		a, err := decode[idArgs](raw)

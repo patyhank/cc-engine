@@ -3,6 +3,8 @@ package agents
 import (
 	"path/filepath"
 	"strings"
+
+	"github.com/patyhank/cc-engine/internal/hooks"
 )
 
 // ---------------------------------------------------------------- claude
@@ -34,7 +36,11 @@ func buildClaude(b *buildIn) error {
 		if err != nil {
 			return err
 		}
-		settings, err := b.writeJSON("settings.json", HookSettings(b.RelayExe, "claude"))
+		hs, err := hooks.BuildClaudeSettings(b.RelayExe, string(b.Session))
+		if err != nil {
+			return err
+		}
+		settings, err := b.write("settings.json", hs)
 		if err != nil {
 			return err
 		}
@@ -43,6 +49,7 @@ func buildClaude(b *buildIn) error {
 	for _, d := range b.ExtraDirs {
 		a = append(a, "--add-dir", d)
 	}
+	a = append(a, b.ExtraArgs...)
 	if b.Resume != "" {
 		a = append(a, "-r", b.Resume)
 	}
@@ -185,7 +192,11 @@ func openCodeConfig(b *buildIn, pluginURL string) map[string]any {
 func buildOpenCode(b *buildIn) error {
 	pluginURL := ""
 	if b.hasRelay() {
-		p, err := b.write("opencode-plugin.js", []byte(openCodePlugin(b.RelayExe)))
+		src, err := hooks.BuildOpenCodePlugin(b.RelayExe, string(b.Session))
+		if err != nil {
+			return err
+		}
+		p, err := b.write("opencode-plugin.js", []byte(src))
 		if err != nil {
 			return err
 		}
@@ -239,30 +250,6 @@ func buildOpenCode(b *buildIn) error {
 	}
 	b.out.Argv = a
 	return nil
-}
-
-// openCodePlugin is a tiny opencode plugin forwarding events to the relay.
-// Written under RunDir and loaded through the inline config (unverified API
-// surface: it only uses the documented "event" and "tool.execute.*" hooks).
-func openCodePlugin(relayExe string) string {
-	return `import { spawnSync } from "node:child_process";
-const RELAY = ` + compactJSON(relayExe) + `;
-function emit(name, payload) {
-  try {
-    spawnSync(RELAY, ["hook", "opencode", name], { input: JSON.stringify(payload ?? {}), timeout: 5000, windowsHide: true });
-  } catch (_) {}
-}
-export const CcEngine = async () => ({
-  event: async ({ event }) => {
-    const t = event && event.type;
-    if (t === "session.created") emit("SessionStart", event);
-    else if (t === "session.idle") emit("Stop", event);
-    else if (t === "session.deleted") emit("SessionEnd", event);
-  },
-  "tool.execute.before": async (input, output) => emit("PreToolUse", { input, args: output && output.args }),
-  "tool.execute.after": async (input, output) => emit("PostToolUse", { input, title: output && output.title }),
-});
-`
 }
 
 // ---------------------------------------------------------------- agy

@@ -1,6 +1,17 @@
 /* Fake bridge with realistic sample data (Traditional Chinese). Active only
  * when window.mygo is missing, so every page works from a plain browser:
  *   open app/web/output.html  or  panel.html?view=tasks  directly. */
+/* Every page loads this first: keep the last JS errors for diagnostics
+ * (read with window.__cceErrors, e.g. through the host's Page.Eval). */
+(function (w) {
+  w.__cceErrors = w.__cceErrors || [];
+  w.addEventListener("error", function (e) { w.__cceErrors.push(String(e.message) + " @" + (e.filename || "") + ":" + (e.lineno || 0)); });
+  w.addEventListener("unhandledrejection", function (e) { w.__cceErrors.push("unhandled: " + String(e.reason && e.reason.message || e.reason)); });
+})(window);
+/* iframes (extension pages) get no bridge from the host: borrow the same-origin parent's. */
+(function (w) {
+  if (!w.mygo) { try { if (w.parent !== w && w.parent.mygo) w.mygo = w.parent.mygo; } catch (e) {} }
+})(window);
 (function (w) {
   "use strict";
   if (w.mygo) return;
@@ -153,12 +164,18 @@
     },
     "attachments.save": function () { return { path: "C:\\Users\\me\\.cce\\attachments\\mock\\img-" + (++seq) + ".png" }; },
     "ui.focusSession": function (a) { console.log("[mock] focusSession", a.id); return {}; },
-    "ui.openArtifact": function (a) { console.log("[mock] openArtifact", a.id); return {}; }
+    "ui.openArtifact": function (a) { console.log("[mock] openArtifact", a.id); return {}; },
+    "ext.views": function () { return []; },
+    "ext.kinds": function () { return []; },
+    "ext.call": function (a) { throw new Error("mock: 沒有擴充 " + (a && a.ext)); }
   };
 
   w.mygo = {
     __mock: true,
-    call: function (name, args) {
+    /* real bridge: call("cce.Call", method, args); the old call("cce.<method>", args) shape still works */
+    call: function (name, method, args) {
+      if (name !== "cce.Call") { args = method; method = name; }
+      name = method;
       return new Promise(function (res, rej) {
         setTimeout(function () {
           var m = methods[name.replace(/^cce\./, "")];

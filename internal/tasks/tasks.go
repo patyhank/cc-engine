@@ -52,6 +52,7 @@ type meta struct {
 	AutoSendS int    `json:"autoSendS"`
 	AgentRef  string `json:"agentRef,omitempty"` // the CLI's own session id, for resume
 	Branch    string `json:"branch,omitempty"`
+	Hint      string `json:"hint,omitempty"` // branch name hint from the proposal
 }
 
 type record struct {
@@ -377,7 +378,7 @@ func (e *Engine) Propose(ctx context.Context, from model.ID, p extapi.Proposal) 
 		Agent: agent, Model: p.Model, Mode: mode, Project: projID, Folder: folder, Dir: folder,
 		State: model.TaskProposed, Handoff: p.Handoff, ProposedBy: from, Created: now, Updated: now,
 	}
-	rec := &record{Task: cloneTask(t), Meta: meta{Isolate: p.Isolate, AutoSendS: auto}, stop: make(chan struct{})}
+	rec := &record{Task: cloneTask(t), Meta: meta{Isolate: p.Isolate, AutoSendS: auto, Hint: strings.TrimSpace(p.BranchHint)}, stop: make(chan struct{})}
 	if auto > 0 {
 		rec.deadline = now.Add(time.Duration(auto) * time.Second)
 	}
@@ -580,6 +581,9 @@ func (e *Engine) applyEditLocked(r *record, ed *extapi.Proposal) error {
 		t.Mode = ed.Mode
 	}
 	r.Meta.Isolate = ed.Isolate
+	if s := strings.TrimSpace(ed.BranchHint); s != "" {
+		r.Meta.Hint = s
+	}
 	t.Handoff.Notes = ed.Handoff.Notes
 	if ed.Handoff.Images != nil {
 		t.Handoff.Images = append([]string(nil), ed.Handoff.Images...)
@@ -607,13 +611,14 @@ func (e *Engine) start(ctx context.Context, id model.ID) (model.Task, error) {
 	r := e.recs[id]
 	t := cloneTask(r.Task)
 	isolate := r.Meta.Isolate
+	hint := r.Meta.Hint
 	e.mu.Unlock()
 
 	if isolate {
 		if e.d.Worktrees == nil {
 			return e.fail(id, errors.New("no worktree service"))
 		}
-		info, err := e.d.Worktrees.Create(ctx, core.WorktreeCreate{Repo: t.Folder, Title: t.Title})
+		info, err := e.d.Worktrees.Create(ctx, core.WorktreeCreate{Repo: t.Folder, Title: t.Title, Hint: hint})
 		if err != nil {
 			return e.fail(id, fmt.Errorf("create worktree: %w", err))
 		}
@@ -706,7 +711,7 @@ func (e *Engine) launchHeadless(id model.ID, prompt string, images []string, res
 	}
 	plan, err := e.d.Agents.Launch(e.ctx, core.LaunchRequest{
 		Agent: t.Agent, Model: t.Model, Dir: t.Dir, ExtraDirs: extra, Session: id, Prompt: prompt,
-		Images: images, Resume: resume, Interactive: false, RelayExe: e.d.RelayExe,
+		Images: images, Resume: resume, Interactive: false, RelayExe: e.d.RelayExe, Task: id, Depth: t.Depth,
 	})
 	if err != nil {
 		return fmt.Errorf("launch: %w", err)

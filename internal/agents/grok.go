@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/patyhank/cc-engine/internal/hooks"
 	"github.com/patyhank/cc-engine/pkg/model"
 )
 
@@ -158,7 +159,7 @@ func (s *Service) grokOverlay(b *buildIn) (string, error) {
 			}
 		}
 	}
-	hookFile, err := marshalJSON(HookSettings(b.RelayExe, "grok"))
+	hookFile, err := hooks.BuildGrokHooks(b.RelayExe, string(b.Session))
 	if err != nil {
 		return "", err
 	}
