@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/patyhank/cc-engine/internal/fsshare"
 	"github.com/patyhank/cc-engine/internal/hooks"
 	"github.com/patyhank/cc-engine/pkg/model"
 )
@@ -169,7 +170,7 @@ func (s *Service) grokOverlay(b *buildIn) (string, error) {
 
 	// config.toml: the user's file (when present) plus our MCP server.
 	var cfg []byte
-	if data, err := os.ReadFile(filepath.Join(src, "config.toml")); err == nil {
+	if data, err := fsshare.ReadFile(filepath.Join(src, "config.toml")); err == nil {
 		cfg = data
 	}
 	if !strings.Contains(string(cfg), "[mcp_servers.cc-engine]") {
