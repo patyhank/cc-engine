@@ -287,6 +287,7 @@ type tabSpec struct {
 	agent   model.AgentID
 	model   string
 	replace model.ID
+	resume  string // the agent's own session id to continue (crash restart)
 }
 
 // launch opens a tab with the agent's own TUI in the project's folder.
@@ -311,7 +312,7 @@ func (g *gui) launch(sp tabSpec) {
 			sp.model = resolveModel(p, sp.agent)
 		}
 	}
-	req := core.OpenRequest{Project: p.ID, Folder: folder.Path, Dir: folder.Path, Agent: sp.agent, Model: sp.model}
+	req := core.OpenRequest{Project: p.ID, Folder: folder.Path, Dir: folder.Path, Agent: sp.agent, Model: sp.model, Resume: sp.resume}
 	go func() {
 		s, err := g.svc.Sessions.Open(context.Background(), req)
 		g.post(func() {
@@ -1221,6 +1222,7 @@ func (g *gui) mainArea(c *ui.Context, snap snapshot) {
 	}
 	ui.Column(c).Fill().Children(func() {
 		g.contextBar(c, snap, s)
+		g.crashBar(c, s)
 		ui.Column(c).Grow(1).MinHeight(0).Children(func() { g.mainBody(c, snap, s) })
 	})
 }
@@ -1314,6 +1316,48 @@ func (g *gui) contextBar(c *ui.Context, snap snapshot, s *model.Session) {
 		m := choiceID(mchoices, b.mdl)
 		g.respawn(s.ID, tabSpec{project: s.Project, folder: s.Folder, agent: s.Agent, model: m})
 	}
+}
+
+// crashBar is the inline notice under the context bar of a tab whose agent
+// exited with a non-zero code.
+func (g *gui) crashBar(c *ui.Context, s *model.Session) {
+	ci, ok := g.svc.Sessions.Crash(s.ID)
+	if !ok {
+		return
+	}
+	link := func(key, label string, fn func()) {
+		b := ui.Row(c.Key(key)).Padding(2, 6).Radius(4).AlignItems(ui.Center)
+		if b.Hovered() {
+			b.Background(colLine2)
+		}
+		b.Children(func() { ui.Text(c, label).TextColor(colAccent).FontSize(z(13)) })
+		b.Tooltip(label)
+		if b.Clicked() {
+			fn()
+		}
+	}
+	ui.Row(c.Key("crash-"+string(s.ID))).Height(z(32)).Padding(0, 10).Gap(4).AlignItems(ui.Center).Background(colSurface).Children(func() {
+		icon(c, "circle-alert", 15, colErr)
+		ui.Text(c, crashNotice(s.Agent, ci.Code)).TextColor(colErr).FontSize(z(13))
+		ui.Text(c, "·").TextColor(colDim)
+		if ci.Log != "" {
+			link("crash-log", "開啟記錄", func() {
+				if err := openPath(ci.Log); err != nil {
+					g.toast = "無法開啟記錄: " + err.Error()
+				}
+			})
+			ui.Text(c, "·").TextColor(colDim)
+		}
+		link("crash-restart", "重新啟動", func() { g.restart(*s) })
+		ui.Row(c).Grow(1)
+		link("crash-dismiss", "×", func() { g.svc.Sessions.DismissCrash(s.ID) })
+	})
+}
+
+// restart relaunches a crashed tab's agent in the same folder, continuing the
+// agent's own session when a hook told us its id (claude -r, codex resume).
+func (g *gui) restart(s model.Session) {
+	g.launch(tabSpec{project: s.Project, folder: s.Folder, agent: s.Agent, model: s.Model, replace: s.ID, resume: s.AgentRef})
 }
 
 func (g *gui) mainBody(c *ui.Context, snap snapshot, s *model.Session) {
