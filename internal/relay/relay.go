@@ -207,7 +207,10 @@ func forwardHook(ctx context.Context, req ipc.HookRequest) (json.RawMessage, err
 }
 
 // readStdin reads the hook payload without hanging on an interactive tty.
-func readStdin(r io.Reader) []byte {
+func readStdin(r io.Reader) []byte { return readStdinWithin(r, hookDeadline) }
+
+// readStdinWithin is readStdin with an explicit deadline.
+func readStdinWithin(r io.Reader, deadline time.Duration) []byte {
 	if f, ok := r.(*os.File); ok {
 		if st, err := f.Stat(); err == nil && st.Mode()&os.ModeCharDevice != 0 {
 			return nil
@@ -221,7 +224,7 @@ func readStdin(r io.Reader) []byte {
 	select {
 	case b := <-ch:
 		return b
-	case <-time.After(hookDeadline):
+	case <-time.After(deadline):
 		return nil
 	}
 }
