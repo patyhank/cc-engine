@@ -112,6 +112,10 @@ type gui struct {
 	usageSev  string    // its severity: ok, warn, err or ""
 	bind      *Bindings // bridge dispatcher (set by Run); used by the MCP indicator
 
+	closeAsk  bool // confirm dialog: closing with busy sessions
+	closeBusy int  // how many sessions it names
+	closeOK   bool // the user confirmed (guarded by mu)
+
 	fontBusy   bool   // the Chinese font is downloading
 	fontStatus string // its progress, shown in the status bar
 }
@@ -129,6 +133,7 @@ func newGUI(svc *Services) *gui {
 		g.activeProject = p.ID
 	}
 	svc.Sessions.onChange = g.invalidate
+	svc.Sessions.onNotice = func(s string) { g.post(func() { g.toast = s; g.invalidate() }) }
 	svc.UI.attach(g)
 	return g
 }
@@ -168,6 +173,7 @@ func (g *gui) createWindow() {
 		TitleBarStyle:   mygo.TitleBarHidden,
 		Content:         ui.View(g.view),
 	})
+	g.watchClose()
 	g.win.OnClosed(func() { g.svc.Sessions.CloseAll() })
 	go g.startup()
 	go g.watchUsage()
@@ -263,6 +269,9 @@ func (g *gui) startup() {
 }
 
 func (g *gui) startupOpen() {
+	if g.restoreTabs() {
+		return
+	}
 	p, ok := startupProject(g.svc.Projects.List(), g.st.LastProject)
 	if !ok {
 		var err error
@@ -995,6 +1004,7 @@ func (g *gui) view(c *ui.Context) {
 	th := themeScaled(*g.baseTheme)
 	c.SetTheme(&th)
 	snap := g.snapshot()
+	g.svc.Sessions.SetActive(g.activeSession)
 	if g.toast != "" {
 		c.Toast(g.toast)
 		g.toast = ""
@@ -1033,6 +1043,7 @@ func (g *gui) view(c *ui.Context) {
 	g.newSessionModal(c)
 	g.projectSettingsModal(c)
 	g.prefsModal(c)
+	g.closeModal(c)
 	g.renameModal(c)
 	g.newProjectModal(c)
 	g.browserModal(c)
@@ -1488,6 +1499,10 @@ func (g *gui) restart(s model.Session) {
 }
 
 func (g *gui) mainBody(c *ui.Context, snap snapshot, s *model.Session) {
+	if g.svc.Sessions.IsDormant(s.ID) {
+		g.dormantPane(c, s)
+		return
+	}
 	if s.Agent.UsesACP() {
 		view := g.acpView(s.ID)
 		ui.Column(c).Fill().Background(colPane).Children(func() {

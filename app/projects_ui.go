@@ -39,6 +39,7 @@ type prefsDialog struct {
 	open                   bool
 	global                 string
 	uiPct, termPct, outPct string
+	restore                bool // 啟動時恢復分頁
 }
 
 type renameDialog struct {
@@ -380,7 +381,7 @@ func (g *gui) projectSettingsModal(c *ui.Context) {
 func (g *gui) openPrefs() {
 	g.pj.prefs = prefsDialog{open: true,
 		global: agentNames[resolveAgent(model.Project{}, g.st.DefaultAgent, g.agents)],
-		uiPct:  pctLabel(g.st.UIScale), termPct: pctLabel(g.st.TermScale), outPct: pctLabel(g.st.OutScale)}
+		uiPct:  pctLabel(g.st.UIScale), termPct: pctLabel(g.st.TermScale), outPct: pctLabel(g.st.OutScale), restore: !g.st.NoRestoreTabs}
 	go g.refreshAgents()
 	g.invalidate()
 }
@@ -393,6 +394,7 @@ func (g *gui) savePrefs() {
 		}
 	}
 	g.st.UIScale, g.st.TermScale, g.st.OutScale = parsePct(d.uiPct), parsePct(d.termPct), parsePct(d.outPct)
+	g.st.NoRestoreTabs = !d.restore
 	g.st.save()
 	g.applyScale()
 	d.open = false
@@ -421,6 +423,9 @@ func (g *gui) prefsModal(c *ui.Context) {
 			formField(c, "終端機字級", 120, func() { ui.Select(c, &d.termPct, pl).Grow(1) })
 			formField(c, "輸出文字", 120, func() { ui.Select(c, &d.outPct, pl).Grow(1) })
 			ui.Text(c, "介面縮放: Ctrl+= / Ctrl+- / Ctrl+0 (任何焦點都有效,含終端機與面板)。").TextColor(colDim).FontSize(z(12))
+			ui.Divider(c)
+			ui.Checkbox(c, &d.restore, "啟動時恢復分頁")
+			ui.Text(c, "關閉視窗時 Agent 會結束;重開後分頁會回來並接回原本的對話 (只有目前分頁立刻啟動,其他分頁按任意鍵才開始)。").TextColor(colDim).FontSize(z(12))
 		}, func() {
 			if ui.Button(c, "取消").Clicked() {
 				d.open = false

@@ -93,7 +93,7 @@ func Normalize(agent, event string, raw []byte) model.HookEvent {
 		name = get("hook_event_name", "hookEventName", "event", "type")
 	}
 	ev.Name = CanonicalEvent(name)
-	ev.AgentRef = get("session_id", "sessionId", "sessionID", "conversation_id", "conversationId", "thread_id", "threadId", "id")
+	ev.AgentRef = get("session_id", "sessionId", "sessionID", "conversation_id", "conversationId", "thread_id", "threadId", "thread-id", "session-id", "id")
 	ev.Transcript = get("transcript_path", "transcriptPath", "transcript")
 	ev.Cwd = get("cwd", "workspaceRoot", "workspace_root", "directory")
 	ev.Tool = get("tool_name", "toolName", "tool")

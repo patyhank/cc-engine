@@ -21,6 +21,8 @@ type uiState struct {
 	// ShowTranscript shows the structured transcript pane above a native terminal (default off:
 	// the terminal fills the whole center area).
 	ShowTranscript bool `json:"showTranscript,omitempty"`
+	// NoRestoreTabs turns off 啟動時恢復分頁 (default: tabs of the last run come back).
+	NoRestoreTabs bool `json:"noRestoreTabs,omitempty"`
 }
 
 func uiStatePath() string { return filepath.Join(paths.Home(), "ui.json") }
