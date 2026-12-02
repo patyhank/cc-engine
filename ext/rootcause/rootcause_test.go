@@ -389,7 +389,7 @@ func TestStartCommandInjectsPrompt(t *testing.T) {
 
 func TestManifestAndPanel(t *testing.T) {
 	m := New().Manifest()
-	if m.ID != ExtID || len(m.Contributes.MCPTools) != 3 || len(m.Contributes.Panels) != 1 || len(m.Contributes.Panels[0].Assets["index.html"]) == 0 {
+	if m.ID != ExtID || len(m.Contributes.MCPTools) != 4 || len(m.Contributes.Panels) != 1 || len(m.Contributes.Panels[0].Assets["index.html"]) == 0 {
 		t.Fatalf("manifest: %+v", m)
 	}
 	if !json.Valid(m.Contributes.Settings) {

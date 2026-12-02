@@ -148,6 +148,21 @@ func (e *Ext) tools() []extapi.MCPTool {
 			},
 		},
 		{
+			Name:        "progress",
+			Description: "根因分析進度：每找到一層（L0-L4）就呼叫一次，讓使用者在面板上即時看到。最後仍要呼叫 rootcause_analyze 與 rootcause_record。",
+			InputSchema: json.RawMessage(`{"type":"object","required":["layer","text"],"properties":{
+"layer":{"type":"string","enum":["L0","L1","L2","L3","L4"]},"text":{"type":"string","description":"這一層的結論"},
+"evidence":{"type":"array","items":{"type":"string"},"description":"證據：重現步驟、log、程式碼位置"},
+"hypothesis":{"type":"boolean","description":"只是推論、尚無證據時為 true"}}}`),
+			Handle: func(ctx context.Context, h extapi.Host, caller model.ID, in json.RawMessage) (any, error) {
+				var p Progress
+				if err := json.Unmarshal(in, &p); err != nil {
+					return nil, err
+				}
+				return e.Progress(caller, p)
+			},
+		},
+		{
 			Name:        "record",
 			Description: "把根因報告存進缺陷知識庫（之後可用 rootcause_search 查詢，再發時會自動比對）。",
 			InputSchema: json.RawMessage(`{"type":"object","required":["symptom"],"properties":{
@@ -224,6 +239,7 @@ func (e *Ext) Analyze(ctx context.Context, caller model.ID, r Report) (*Analysis
 		}
 		e.mu.Unlock()
 	}
+	e.noteSubmitted(caller, r)
 	want := Depth(set.MinDepth)
 	got, missing := AssessDepth(r, want)
 	a := &Analysis{
@@ -270,6 +286,7 @@ func (e *Ext) Analyze(ctx context.Context, caller model.ID, r Report) (*Analysis
 	default:
 		a.Next = "深度足夠。請呼叫 rootcause_record 存進缺陷知識庫。"
 	}
+	e.noteAnalysis(caller, a)
 	return a, nil
 }
 
@@ -312,6 +329,7 @@ func (e *Ext) Record(caller model.ID, r Report) (map[string]any, error) {
 			recur = n
 		}
 	}
+	e.noteRecorded(caller, r, d.ID)
 	if e.host != nil {
 		payload := "defect.recorded"
 		if recur >= 3 {
@@ -457,7 +475,7 @@ func (e *Ext) HandlePanel(ctx context.Context, view, method string, args json.Ra
 		e.mu.Lock()
 		rem := append([]Reminder(nil), e.recent...)
 		e.mu.Unlock()
-		return map[string]any{"defects": ds, "reminders": rem, "settings": e.settings()}, nil
+		return map[string]any{"defects": ds, "reminders": rem, "runs": e.Runs(), "settings": e.settings()}, nil
 	case "search":
 		var a struct {
 			Query string `json:"query"`
@@ -469,7 +487,21 @@ func (e *Ext) HandlePanel(ctx context.Context, view, method string, args json.Ra
 			Session model.ID `json:"session"`
 		}
 		_ = json.Unmarshal(args, &a)
-		return nil, e.cmdStart(ctx, e.host, extapi.CommandContext{Session: a.Session})
+		if err := e.cmdStart(ctx, e.host, extapi.CommandContext{Session: a.Session}); err != nil {
+			return nil, err
+		}
+		return map[string]any{"runs": e.Runs()}, nil
+	case "cancel", "remove":
+		var a struct {
+			ID model.ID `json:"id"`
+		}
+		_ = json.Unmarshal(args, &a)
+		if method == "cancel" {
+			e.CancelRun(a.ID, "使用者取消")
+		} else {
+			e.RemoveRun(a.ID)
+		}
+		return map[string]any{"runs": e.Runs()}, nil
 	}
 	return nil, fmt.Errorf("unknown method %q", method)
 }
