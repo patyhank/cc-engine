@@ -506,3 +506,11 @@ archive_after_days = 30
 | 命名 | worktree、分支、分頁都以任務命名；agent 只是目前在做這個任務的人，可以替換 |
 | 專案 | 單一 app 同時開多個專案，每個專案可含多個資料夾；分頁、任務、worktree、成品依專案歸屬，agent 啟動時帶入同專案其他資料夾 |
 | Skills 上線 | 可設定：review（人工審核佇列）或 always bypass；新 skill 和修訂可以分開設定 |
+
+
+### 7.x MCP 統一管理（2026-12-02 決定）
+- cc-engine 自己管理 MCP server 清單：~/.cce/mcp.json（明文，與各 agent 原生設定相同；檔案權限僅限使用者）。
+- 匯入：唯讀讀取 ~/.claude.json 與專案 .mcp.json 的 mcpServers、~/.codex/config.toml 的 [mcp_servers.*]、opencode 設定的 mcp、agy ~/.gemini/config/mcp_config.json、grok 設定；只讀 MCP 區段，不讀憑證檔，不改原檔。
+- 預設啟用給所有 agent；每個 server 可開關、限定 agent、限定專案。
+- 注入一律 per-session：claude --mcp-config、codex -c mcp_servers.*、opencode OPENCODE_CONFIG_CONTENT、ACP session/new mcpServers（agy/opencode/grok）；與 cc-engine 自己的 MCP 合併。
+- 各 session 顯示掛載的 MCP 與連線狀態。
