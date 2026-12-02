@@ -167,6 +167,12 @@
   - 授權請求：輸入區上方的列，Ctrl+Enter 允許、Esc 拒絕；Alt+J 跳到下一個待授權。
   - 合併 worktree 的對話框。
   - 擴充自己的命令，例如 Ctrl+Shift+K 開議會、Ctrl+Shift+R 追根因。
+- **送出對象選擇器**：所有「交給 agent」的動作都是 split button，主按鈕照上次的選擇送出，旁邊的 ▾（Alt+↓）可以改選。適用於送回、請某 agent 根治、批次委派、試跑 skill、議會定案送回。
+  - 送到哪裡：送到現有 session，或開新 session。
+  - 開新 session 時可以選 agent 和模型，模型清單讀自各家 CLI 的 models 指令。
+  - **可以勾選多個**，平行送出並比較結果；每個各自開一個 worktree。
+  - 選項：開新 worktree、背景執行、附上成品與留言。
+  - 每個動作各自記住上次的選擇。
 
 ---
 
