@@ -254,9 +254,29 @@ func buildOpenCode(b *buildIn) error {
 
 // ---------------------------------------------------------------- agy
 
-// buildAgy: agy's --settings accepts no MCP or hook keys and "agy mcp add" is
-// persistent, so cc-engine MCP/hooks are NOT injected for agy (documented gap).
+// buildAgy: agy's --settings accepts no MCP or hook keys, so (user-approved
+// exception to zero-footprint) the MCP entry is merged into agy's own
+// mcp_config.json for the lifetime of the session; see agyoverlay.go. Hooks
+// are not injected (agy only has plugin hooks; see agy.md).
 func buildAgy(b *buildIn) error {
+	if b.hasRelay() {
+		warn, err := AcquireAgy(b.Session, b.RelayExe)
+		switch {
+		case err != nil:
+			b.s.o.Log.Warn("agy mcp overlay failed", "err", err)
+		default:
+			if warn != "" {
+				b.s.o.Log.Warn("agy mcp overlay", "warning", warn)
+			}
+			b.after = append(b.after, func() {
+				if w, err := ReleaseAgy(b.Session); err != nil {
+					b.s.o.Log.Warn("agy mcp overlay restore failed", "err", err)
+				} else if w != "" {
+					b.s.o.Log.Warn("agy mcp overlay", "warning", w)
+				}
+			})
+		}
+	}
 	a := []string{b.Bin}
 	if b.Model != "" {
 		a = append(a, "--model", b.Model)

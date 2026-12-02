@@ -17,6 +17,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/patyhank/cc-engine/internal/agents"
 	"github.com/patyhank/cc-engine/internal/fonts"
 	"github.com/patyhank/cc-engine/internal/ipc"
 	"github.com/patyhank/cc-engine/internal/paths"
@@ -41,6 +42,12 @@ func RunWith(d Deps) error {
 	}
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil // the first instance was asked to focus itself
+	}
+	// agy exception to zero-footprint: undo an agy MCP overlay a crashed run left behind.
+	if w, err := agents.RecoverAgy(); err != nil {
+		log.Printf("cc-engine: agy recover: %v", err)
+	} else if w != "" {
+		log.Printf("cc-engine: agy recover: %s", w)
 	}
 	var g *gui // set once the services exist; terminals only start after that
 	svc, err := WireReal(d, newPTYFactory(func(m ui.Modifiers, k ui.Key) bool { return g != nil && g.hotkey(m, k) }))

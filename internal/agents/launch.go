@@ -60,6 +60,7 @@ type buildIn struct {
 	links   []string
 	rmDirs  []string
 	tmpDirs []string
+	after   []func() // run last by cleanup (e.g. agy overlay release)
 }
 
 func (b *buildIn) headless() bool { return b.Complete || !b.Interactive }
@@ -103,6 +104,11 @@ func (b *buildIn) cleanup() {
 		_ = os.RemoveAll(d)
 	}
 	_ = os.Remove(b.RunDir) // only if now empty
+	after := b.after
+	b.after = nil
+	for _, f := range after {
+		f()
+	}
 }
 
 // marshalJSON is json.MarshalIndent without HTML escaping.
