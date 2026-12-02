@@ -31,6 +31,21 @@ const (
 	AgentAgy      AgentID = "agy"
 )
 
+// UsesACP reports whether the agent runs entirely over the Agent Client
+// Protocol (cc-engine renders the conversation and owns the input box) instead
+// of as a native TUI in a PTY.
+func (a AgentID) UsesACP() bool {
+	return a == AgentOpenCode || a == AgentGrok || a == AgentAgy
+}
+
+// Usage is the context-window / cost report of an ACP session (event "usage").
+type Usage struct {
+	Used     int64   `json:"used"`           // tokens currently in context
+	Size     int64   `json:"size"`           // context window size
+	Cost     float64 `json:"cost,omitempty"` // cumulative cost, when reported
+	Currency string  `json:"currency,omitempty"`
+}
+
 // AllAgents lists the built-in agents in display order.
 var AllAgents = []AgentID{AgentClaude, AgentCodex, AgentOpenCode, AgentGrok, AgentAgy}
 
@@ -270,6 +285,8 @@ const (
 	EvApproval       EventKind = "approval"  // data: Approval
 	EvNotify         EventKind = "notify"    // data: Notification
 	EvExtension      EventKind = "extension" // extension-defined; Data carries its own payload
+	EvUsage          EventKind = "usage"     // token/context usage of an ACP session (data: Usage)
+	EvACP            EventKind = "acp"       // ACP session state delta (data: {type, ...}); UIs refetch acp.state
 )
 
 // Event is the envelope on the bus and in ~/.cce/inbox.jsonl.

@@ -98,3 +98,20 @@ Pages are plain HTML/JS embedded with mygo.SetFrontend and shown in MyGo WebView
 
 Depend on other owners only through internal/core interfaces (constructor injection) so you can
 test with fakes and compile before they finish.
+
+## ACP agents (agy, opencode, grok)
+
+These three run entirely over the Agent Client Protocol (`internal/acp`); only Claude Code and Codex
+remain native PTY TUIs (`model.AgentID.UsesACP()`). cc-engine renders the ACP conversation itself
+(`app/web/acp.html?session=<id>`) with its own terminal-styled input box.
+
+- Launch: `core.LaunchRequest.Protocol = "acp"` makes `agents.Launch` return a plan with
+  `Protocol "acp"` and `plan.ACP` (first prompt, images, resume id, model, MCP relay). The MCP relay
+  travels in `session/new`, so no agy/opencode/grok config file or GROK_HOME overlay is written.
+  `grok --plugin-dir` exists only on `grok agent`, not on the main `grok` CLI.
+- Host: `acp.Session` (Start / Prompt / Cancel / Respond / Close / State). Prompts while a turn runs
+  queue; `interrupt` cancels then sends. Output items use stable IDs (chunks update in place).
+- Headless tasks: `acp.Runner` implements `tasks.Runner` (permissions auto-approved).
+- App integration points are listed at the top of `app/acp.go`.
+- Bridge methods: acp.prompt, acp.cancel, acp.permission, acp.state, acp.complete, acp.mode,
+  acp.model, acp.config. Events: `acp` (UIs refetch acp.state) and `usage`.

@@ -1,0 +1,168 @@
+{
+  "effects": [
+    "commands:review/target",
+    "mode:plan",
+    "usage:{\"used\":5000,\"size\":100000,\"cost\":0.5,\"currency\":\"USD\"}",
+    "title:Fix a.go"
+  ],
+  "items": [
+    {
+      "id": "acp-s1-k1",
+      "session": "s1",
+      "kind": "notice",
+      "time": "2026-01-02T03:04:05Z",
+      "text": "Let me look.",
+      "source": "thought",
+      "data": {
+        "thought": true
+      }
+    },
+    {
+      "id": "acp-s1-m2",
+      "session": "s1",
+      "kind": "assistant",
+      "time": "2026-01-02T03:04:05Z",
+      "text": "I'll read the file."
+    },
+    {
+      "id": "acp-s1-t-t1",
+      "session": "s1",
+      "kind": "tool",
+      "time": "2026-01-02T03:04:05Z",
+      "tool": {
+        "name": "read",
+        "summary": "src/a.go:12",
+        "status": "ok"
+      },
+      "data": {
+        "acp": true,
+        "toolCallId": "t1",
+        "kind": "read",
+        "title": "Read src/a.go",
+        "status": "completed",
+        "locations": [
+          {
+            "path": "src/a.go",
+            "line": 12
+          }
+        ]
+      }
+    },
+    {
+      "id": "acp-s1-t-t2",
+      "session": "s1",
+      "kind": "tool",
+      "time": "2026-01-02T03:04:05Z",
+      "tool": {
+        "name": "bash",
+        "summary": "go test ./...",
+        "status": "error"
+      },
+      "data": {
+        "acp": true,
+        "toolCallId": "t2",
+        "kind": "execute",
+        "title": "go test ./...",
+        "status": "failed",
+        "text": "FAIL\tpkg\t0.1s",
+        "input": "{\"command\":\"go test ./...\"}"
+      }
+    },
+    {
+      "id": "acp-s1-t-t3",
+      "session": "s1",
+      "kind": "tool",
+      "time": "2026-01-02T03:04:05Z",
+      "tool": {
+        "name": "edit",
+        "summary": "src/a.go · +2 −1",
+        "status": "ok"
+      },
+      "data": {
+        "acp": true,
+        "toolCallId": "t3",
+        "kind": "edit",
+        "title": "Edit src/a.go",
+        "status": "completed",
+        "diffs": [
+          {
+            "path": "src/a.go",
+            "added": 2,
+            "removed": 1,
+            "patch": " a\n-b\n-c\n-d\n+B\n+c\n+d\n+e"
+          }
+        ]
+      }
+    },
+    {
+      "id": "acp-s1-t-t4",
+      "session": "s1",
+      "kind": "tool",
+      "time": "2026-01-02T03:04:05Z",
+      "tool": {
+        "name": "edit",
+        "summary": "src/new.go · +3 −0",
+        "status": "ok"
+      },
+      "data": {
+        "acp": true,
+        "toolCallId": "t4",
+        "kind": "edit",
+        "title": "Create src/new.go",
+        "status": "completed",
+        "diffs": [
+          {
+            "path": "src/new.go",
+            "added": 3,
+            "removed": 0,
+            "patch": "+package x\n+\n+func F() {}",
+            "new": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "acp-s1-plan",
+      "session": "s1",
+      "kind": "notice",
+      "time": "2026-01-02T03:04:05Z",
+      "text": "**計畫**\n\n- [x] read\n- [x] fix\n- [ ] ⏵ test",
+      "source": "plan",
+      "data": {
+        "plan": [
+          {
+            "content": "read",
+            "priority": "high",
+            "status": "completed"
+          },
+          {
+            "content": "fix",
+            "priority": "medium",
+            "status": "completed"
+          },
+          {
+            "content": "test",
+            "priority": "low",
+            "status": "in_progress"
+          }
+        ]
+      }
+    },
+    {
+      "id": "acp-s1-m7",
+      "session": "s1",
+      "kind": "assistant",
+      "time": "2026-01-02T03:04:05Z",
+      "text": "All done."
+    },
+    {
+      "id": "acp-s1-n8",
+      "session": "s1",
+      "kind": "notice",
+      "time": "2026-01-02T03:04:05Z",
+      "text": "Rate limited\n\nretrying",
+      "source": "agent"
+    }
+  ],
+  "versions": 16
+}

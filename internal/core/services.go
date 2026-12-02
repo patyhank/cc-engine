@@ -32,6 +32,31 @@ type LaunchRequest struct {
 	Task        model.ID // task this launch works on (exported as CCE_TASK_ID)
 	Depth       int      // delegation depth of that task (exported as CCE_DEPTH)
 	ExtraArgs   []string // extra CLI flags inserted before the prompt (claude: --plugin-dir); other agents ignore them
+	// Protocol selects the transport: "" is the agent's native CLI (TUI in a
+	// PTY, or print mode), "acp" the Agent Client Protocol over stdio (agy,
+	// opencode and grok; see model.AgentID.UsesACP). With "acp" the plan's
+	// Argv starts the ACP server and plan.ACP carries everything that travels
+	// inside the protocol (MCP servers, first prompt, resume id).
+	Protocol string
+}
+
+// ACPSpec is the protocol-level half of an ACP launch plan.
+type ACPSpec struct {
+	Session   model.ID
+	Prompt    string   // first prompt, may be empty
+	Images    []string // absolute paths
+	Resume    string   // agent session id for session/load
+	Model     string   // applied through session/set_config_option or set_model
+	ExtraDirs []string
+	MCP       []MCPServer // injected through session/new, no config file written
+}
+
+// MCPServer is a stdio MCP server handed to the agent in session/new.
+type MCPServer struct {
+	Name    string
+	Command string
+	Args    []string
+	Env     map[string]string
 }
 
 // LaunchPlan is a zero-footprint command line: all integration is injected
@@ -42,6 +67,9 @@ type LaunchPlan struct {
 	Env     []string // extra KEY=VALUE
 	Dir     string
 	Cleanup func() // removes temp files
+	// Protocol is "" for a native CLI or "acp"; ACP is set when "acp".
+	Protocol string
+	ACP      *ACPSpec
 }
 
 // Agents is implemented by internal/agents.

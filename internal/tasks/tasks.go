@@ -709,9 +709,14 @@ func (e *Engine) launchHeadless(id model.ID, prompt string, images []string, res
 			}
 		}
 	}
+	proto := ""
+	if t.Agent.UsesACP() {
+		proto = "acp" // agy/opencode/grok headless tasks run over ACP; the Runner must understand plan.Protocol
+	}
 	plan, err := e.d.Agents.Launch(e.ctx, core.LaunchRequest{
 		Agent: t.Agent, Model: t.Model, Dir: t.Dir, ExtraDirs: extra, Session: id, Prompt: prompt,
 		Images: images, Resume: resume, Interactive: false, RelayExe: e.d.RelayExe, Task: id, Depth: t.Depth,
+		Protocol: proto,
 	})
 	if err != nil {
 		return fmt.Errorf("launch: %w", err)
