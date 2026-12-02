@@ -121,6 +121,10 @@
     "projects.list": function () { return clone(projects); },
     "sessions.list": function () { return clone(sessions); },
     "agents.list": function () { return clone(agents); },
+    "agents.models": function (a) {
+      var m = { claude: [{ id: "opus", label: "Claude Opus 5.5", detail: "claude-opus-5-5", default: true }, { id: "sonnet", label: "Claude Sonnet 5.5", detail: "claude-sonnet-5-5" }, { id: "haiku", label: "Claude Haiku 5.5", detail: "claude-haiku-5-5" }] };
+      return m[a.agent] || ((agents.filter(function (x) { return x.id === a.agent; })[0] || {}).models || []).map(function (id) { return { id: id, label: id }; });
+    },
     "output.list": function (a) { var l = out[a.session] || []; return clone(a.limit ? l.slice(-a.limit) : l); },
     "tasks.list": function (a) { return clone(tasks.filter(function (t) { return !a.project || t.project === a.project; })); },
     "tasks.get": function (a) { var t = find(tasks, a.id); if (!t) throw new Error("找不到任務"); return clone(t); },
