@@ -27,7 +27,8 @@
     return h("div", { class: "who" }, (kind === "user" ? "你" : agentName(sessionInfo.agent || "claude")) + " · " + cce.fmtTime(it.time));
   }
 
-  function build(it) {
+  function build(it) { var el = buildRow(it); if (el && el.dataset) el.dataset.rid = it.id; return el; }
+  function buildRow(it) {
     switch (it.kind) {
       case "user": return h("div", { class: "msg user" }, who("user", it), h("div", { class: "body" }, it.text || ""));
       case "assistant": {
@@ -128,5 +129,48 @@
       else if (ev.kind.indexOf("session.") === 0 && (!ev.session || ev.session === session)) header();
     });
   }
+  /* 交給議會: a floating button for the selected text, or the hovered message. */
+  var fab = h("button", { type: "button", class: "council-fab hidden", title: "以這段文字開議會" }, cce.icon("users"), h("span", {}, "交給議會"));
+  document.body.appendChild(fab);
+  var fabText = "", hoverEl = null, hideT = 0;
+  fab.addEventListener("mousedown", function (e) { e.preventDefault(); });
+  fab.addEventListener("click", function () {
+    var text = fabText; fab.classList.add("hidden");
+    if (!text) return;
+    cce.guard(cce.call("ext.call", { ext: "ext.council", view: "", method: "fromSession", args: { session: session, project: sessionInfo.project || "", selection: text } }), "已在議會面板填入問題與背景")
+      .then(function () { var s = window.getSelection(); if (s) s.removeAllRanges(); }, function () {});
+  });
+  function placeFab(r) {
+    fab.classList.remove("hidden");
+    var w = fab.offsetWidth || 90, hh = fab.offsetHeight || 24;
+    var x = Math.min(Math.max(6, r.right - w), window.innerWidth - w - 6);
+    var y = r.top - hh - 4; if (y < 4) y = Math.min(r.bottom + 4, window.innerHeight - hh - 4);
+    fab.style.left = x + "px"; fab.style.top = y + "px";
+  }
+  function selectionFab() {
+    var s = window.getSelection();
+    if (!s || s.isCollapsed || !s.rangeCount) return false;
+    var t = s.toString().trim();
+    if (!t || !feed.contains(s.anchorNode) || !feed.contains(s.focusNode)) return false;
+    fabText = t; placeFab(s.getRangeAt(0).getBoundingClientRect());
+    return true;
+  }
+  document.addEventListener("mouseup", function () { setTimeout(selectionFab, 0); });
+  document.addEventListener("keyup", function (e) { if (e.shiftKey) selectionFab(); });
+  feed.addEventListener("mouseover", function (e) {
+    var m = e.target.closest && e.target.closest(".msg");
+    if (!m || m === hoverEl) return;
+    var s = window.getSelection(); if (s && !s.isCollapsed) return;
+    var r = rows[m.dataset.rid]; if (!r || !r.item.text) return;
+    clearTimeout(hideT); hoverEl = m; fabText = r.item.text;
+    var rc = m.getBoundingClientRect(); placeFab({ right: rc.right - 8, top: rc.top + 20, bottom: rc.top + 20 });
+  });
+  document.addEventListener("mouseover", function (e) {
+    if (e.target.closest && (e.target.closest(".msg") || e.target.closest(".council-fab"))) { clearTimeout(hideT); return; }
+    clearTimeout(hideT);
+    hideT = setTimeout(function () { var s = window.getSelection(); if (!s || s.isCollapsed) { fab.classList.add("hidden"); hoverEl = null; } }, 250);
+  });
+  feed.addEventListener("scroll", function () { var s = window.getSelection(); if (!s || s.isCollapsed) { fab.classList.add("hidden"); hoverEl = null; } else selectionFab(); });
+  document.addEventListener("selectionchange", function () { var s = window.getSelection(); if (!s || s.isCollapsed) { if (!hoverEl) fab.classList.add("hidden"); } });
   start();
 })();

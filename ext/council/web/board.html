@@ -8,7 +8,13 @@
 <script>/*{{JS}}*/</script>
 <script>
 "use strict";
-const ui = { sev: "", status: "", seat: "", draft: 0, diff: false };
+const ui = { sev: "", status: "", seat: "", draft: 0, diff: false, form: { problem: "", context: "", files: "", session: "", project: "" }, formOpen: false };
+Council.onPrefill = (pf) => {
+  ui.form = { problem: pf.problem || "", context: pf.context || "", files: (pf.files || []).join("\n"), session: pf.session || "", project: pf.project || "" };
+  ui.formOpen = true;
+  render();
+  const el = $("#np"); if (el) { el.scrollIntoView({ block: "center" }); el.focus(); }
+};
 
 function chart(st) {
   const rs = st.rounds.filter((r) => r.phase === "done");
@@ -116,20 +122,30 @@ function render() {
       (ui.diff && prev ? lineDiff(prev.draft, cur.draft) : '<pre class="txt card">' + esc(cur.draft) + "</pre>") : '<div class="empty">尚無草案</div>') +
     (!live && st.final ? '<h2>定案報告</h2><div class="row"><button id="export">匯出 Markdown</button>' + (!Council.standalone ? '<button id="send" class="primary">送回原本的 agent</button>' : "") + '</div><pre class="txt card">' + esc(st.final) + "</pre>" : "") +
     (live && !Council.standalone ? '<div class="row" style="margin-top:8px"><button id="stop">中止議會</button></div>' : "") + 
-    (!Council.standalone ? '<details><summary>開新議會</summary><div class="body">' + newForm() + "</div></details>" : "");
+    (!Council.standalone ? '<details id="newdet"' + (ui.formOpen ? " open" : "") + '><summary>開新議會</summary><div class="body">' + newForm() + "</div></details>" : "");
   wire(st);
 }
 
 function newForm() {
-  return '<div class="grid"><textarea id="np" placeholder="要交給議會的問題…"></textarea><textarea id="nc" placeholder="背景（選填）" style="min-height:36px"></textarea><input id="nf" placeholder="grounding 檔案或資料夾（逗號分隔，選填）"><div><button id="go" class="primary">開議會</button></div></div>';
+  const v = ui.form;
+  return '<form class="nform" id="nform" onsubmit="return false">' +
+    '<label class="fld"><span class="lbl">問題</span><textarea id="np" rows="4" placeholder="要交給議會決定或審查的問題…">' + esc(v.problem) + "</textarea></label>" +
+    '<label class="fld"><span class="lbl">背景 <i>選填</i></span><textarea id="nc" rows="5" placeholder="相關的對話或前情摘要">' + esc(v.context) + "</textarea></label>" +
+    '<label class="fld"><span class="lbl">Grounding <i>檔案或資料夾，一行一個，選填</i></span><textarea id="nf" rows="3" class="mono" placeholder="src/auth/rotate.go">' + esc(v.files) + "</textarea></label>" +
+    '<div class="actions"><button type="button" id="go" class="primary">開議會</button></div></form>';
 }
 function wireForm() {
   const go = $("#go"); if (!go) return;
+  [["#np", "problem"], ["#nc", "context"], ["#nf", "files"]].forEach(([sel, k]) => { const e = $(sel); if (e) e.oninput = () => { ui.form[k] = e.value; }; });
+  const det = $("#newdet"); if (det) det.ontoggle = () => { ui.formOpen = det.open; };
   go.onclick = async () => {
-    const problem = $("#np").value.trim(); if (!problem) return;
-    const files = $("#nf").value.split(",").map((s) => s.trim()).filter(Boolean);
-    const r = await Council.call("start", { problem, context: $("#nc").value, files });
-    if (r && r.id) { Council.id = r.id; Council.pick(r.id); }
+    const problem = $("#np").value.trim(); if (!problem) { $("#np").focus(); return; }
+    const files = $("#nf").value.split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
+    go.disabled = true;
+    try {
+      const r = await Council.call("start", { problem, context: $("#nc").value, files, session: ui.form.session, project: ui.form.project });
+      if (r && r.id) { ui.form = { problem: "", context: "", files: "", session: "", project: "" }; ui.formOpen = false; Council.id = r.id; Council.pick(r.id); }
+    } finally { go.disabled = false; }
   };
 }
 function wire(st) {

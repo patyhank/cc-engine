@@ -44,12 +44,15 @@ var webFS embed.FS
 //	addSeat  {id, seat:Seat}              -> {ok}
 //	send     {id}                         -> {ok}              (types the final report back into the caller's session)
 //	export   {id}                         -> {markdown}
+//	fromSession {session, project, selection} -> {ok}      (builds a prefill and posts it to the panel)
+//	takePrefill                           -> Prefill|null  (a prefill posted before the panel loaded)
 //
 // Go -> page, through Host.UI().Post(ViewBoard|ViewHall, msg); msg is one of
 //
 //	{type:"snapshot", state:State}        full state after every phase change
 //	{type:"event", id, event:Event}       one transcript event (typing/streaming feel)
 //	{type:"list", councils:[Summary]}     on council.open and when a council starts/ends
+//	{type:"prefill", prefill:Prefill}     council.fromSession: fill the new-council form
 //
 // Pages must also work when opened as an artifact (window.cce.artifact, whose
 // "council.json" file is a State) and in a plain browser with sample data.
@@ -142,6 +145,7 @@ func (x *Ext) Manifest() extapi.Manifest {
 			Commands: []extapi.Command{
 				{ID: "council.start", Title: "議會：以選取文字開議會", Keybinding: "Ctrl+Shift+K", Run: x.cmdStart},
 				{ID: "council.open", Title: "議會：開啟議會面板", Run: x.cmdOpen},
+				{ID: "council.fromSession", Title: "以目前對話開議會", Keybinding: "Ctrl+Shift+G", Run: x.cmdFromSession},
 			},
 			MCPTools: x.mcpTools(),
 			ArtifactKinds: []extapi.ArtifactKind{
@@ -240,6 +244,7 @@ type StartArgs struct {
 	Focus      []string         `json:"focus"`
 	Project    model.ID         `json:"project"`
 	Title      string           `json:"title"`
+	Session    model.ID         `json:"session"` // originating session (the caller), set by prefilled forms
 }
 
 func (x *Ext) start(h extapi.Host, caller model.ID, a StartArgs) (string, error) {
@@ -632,8 +637,18 @@ func (x *Ext) HandleUI(ctx context.Context, h extapi.Host, method string, params
 		if err := json.Unmarshal(params, &a); err != nil {
 			return nil, err
 		}
-		id, err := x.start(h, "", a)
+		id, err := x.start(h, a.Session, a)
 		return map[string]string{"id": id}, err
+	case "fromSession":
+		var a struct {
+			Session   model.ID `json:"session"`
+			Project   model.ID `json:"project"`
+			Selection string   `json:"selection"`
+		}
+		_ = json.Unmarshal(params, &a)
+		return map[string]bool{"ok": true}, x.fromSession(h, a.Session, a.Project, a.Selection)
+	case "takePrefill":
+		return takePrefill(), nil
 	case "export":
 		r, ok := x.get(p.ID)
 		if !ok {
