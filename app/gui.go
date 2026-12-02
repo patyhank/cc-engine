@@ -95,6 +95,9 @@ type gui struct {
 	pal      command.State
 	menuOpen bool
 	toast    string
+
+	fontBusy   bool   // the Chinese font is downloading
+	fontStatus string // its progress, shown in the status bar
 }
 
 func newGUI(svc *Services) *gui {
@@ -486,6 +489,7 @@ func (g *gui) paletteItems() []command.Item {
 		{ID: "tab.next", Title: "下一個分頁", Shortcut: command.Shortcut{Mods: ui.Ctrl, Key: ui.KeyTab}},
 		{ID: "tab.prev", Title: "上一個分頁", Shortcut: command.Shortcut{Mods: ui.Ctrl | ui.Shift, Key: ui.KeyTab}},
 	}
+	items = append(items, g.fontItems()...)
 	for _, p := range g.svc.Projects.List() {
 		items = append(items,
 			command.Item{ID: "project.switch:" + string(p.ID), Title: "切換專案: " + p.Name, Keywords: "project"},
@@ -525,6 +529,10 @@ func (g *gui) runCommand(id string) {
 		g.cycle(1)
 	case id == "tab.prev":
 		g.cycle(-1)
+	case id == cmdFontCNGet:
+		g.downloadCNFont()
+	case id == cmdFontCNRemove:
+		g.removeCNFont()
 	case strings.HasPrefix(id, "project.switch:"):
 		g.switchProject(model.ID(strings.TrimPrefix(id, "project.switch:")))
 	case strings.HasPrefix(id, "project.addfolder:"):
@@ -968,6 +976,9 @@ func (g *gui) statusBar(c *ui.Context, snap snapshot) {
 				state += fmt.Sprintf(" · 佇列 %d", n)
 			}
 			item(state, stateColor(s.State))
+		}
+		if g.fontStatus != "" {
+			item(g.fontStatus, colAccent)
 		}
 		for _, t := range g.svc.UI.statusTexts() {
 			item(t, colDim)
