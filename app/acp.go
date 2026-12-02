@@ -111,7 +111,7 @@ func (m *Manager) OpenACP(ctx context.Context, req core.OpenRequest) (model.Sess
 	lr := core.LaunchRequest{
 		Agent: req.Agent, Model: req.Model, Dir: dir, ExtraDirs: extra, Session: id,
 		Prompt: req.Prompt, Images: req.Images, Resume: req.Resume,
-		Interactive: true, RelayExe: m.relayExe(), Task: req.Task, Protocol: "acp",
+		Interactive: true, RelayExe: m.relayExe(), Task: req.Task, Project: req.Project, Protocol: "acp",
 	}
 	if req.Task != "" && m.deps.Tasks != nil {
 		if t, ok := m.deps.Tasks.Get(req.Task); ok {

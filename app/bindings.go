@@ -223,6 +223,7 @@ func (b *Bindings) build() {
 		return b.sendArtifact(ctx, a.ID, a.Target.Agent, a.Target.Model, a.Target.Session)
 	}
 	registerACPBindings(b, t)
+	registerMCPBindings(b, t)
 	t["tasks.permission"] = func(_ context.Context, raw json.RawMessage) (any, error) {
 		a, err := decode[struct {
 			ID        model.ID `json:"id"`

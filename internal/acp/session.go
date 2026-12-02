@@ -12,11 +12,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/patyhank/cc-engine/internal/core"
+	"github.com/patyhank/cc-engine/internal/mcpconf"
 	"github.com/patyhank/cc-engine/pkg/model"
 )
 
@@ -267,7 +269,10 @@ func (s *Session) startIO(ctx context.Context, r io.Reader, w io.WriteCloser, pl
 	s.st.Images = s.client.Caps.PromptCapabilities.Image
 	s.mu.Unlock()
 
-	servers := mcpServers(s.spec.MCP)
+	servers := mcpServers(s.spec.MCP, s.client.Caps, func(name, reason string) {
+		s.log.Warn("acp: MCP server not sent", "server", name, "reason", reason)
+		mcpconf.SetStatus(s.spec.Session, name, mcpconf.StatusSkipped, reason)
+	})
 	var setup SessionSetup
 	if s.spec.Resume != "" && s.client.Caps.LoadSession {
 		s.mapMu.Lock()
@@ -315,29 +320,35 @@ func (s *Session) startErr(step string, err error) error {
 	return fmt.Errorf("acp %s: %w", step, err)
 }
 
-func mcpServers(in []core.MCPServer) []McpServer {
+// mcpServers converts the launch plan's servers to session/new entries. http
+// and sse servers are only sent when the agent advertised the capability;
+// skipped reports the ones dropped.
+func mcpServers(in []core.MCPServer, caps AgentCapabilities, skipped func(name, reason string)) []McpServer {
 	out := make([]McpServer, 0, len(in))
 	for _, m := range in {
-		env := []EnvVariable{}
-		for k, v := range m.Env {
-			env = append(env, EnvVariable{Name: k, Value: v})
+		switch m.Type {
+		case "http", "sse":
+			if (m.Type == "http" && !caps.MCPCapabilities.HTTP) || (m.Type == "sse" && !caps.MCPCapabilities.SSE) {
+				if skipped != nil {
+					skipped(m.Name, "agent does not support "+m.Type+" MCP servers over ACP")
+				}
+				continue
+			}
+			out = append(out, McpServer{Type: m.Type, Name: m.Name, URL: m.URL, Headers: sortedVars(m.Headers)})
+		default:
+			out = append(out, McpServer{Name: m.Name, Command: m.Command, Args: m.Args, Env: sortedVars(m.Env)})
 		}
-		sortEnv(env)
-		args := m.Args
-		if args == nil {
-			args = []string{}
-		}
-		out = append(out, McpServer{Name: m.Name, Command: m.Command, Args: args, Env: env})
 	}
 	return out
 }
 
-func sortEnv(e []EnvVariable) {
-	for i := 1; i < len(e); i++ {
-		for j := i; j > 0 && e[j].Name < e[j-1].Name; j-- {
-			e[j], e[j-1] = e[j-1], e[j]
-		}
+func sortedVars(m map[string]string) []EnvVariable {
+	v := make([]EnvVariable, 0, len(m))
+	for k, x := range m {
+		v = append(v, EnvVariable{Name: k, Value: x})
 	}
+	sort.Slice(v, func(i, j int) bool { return v[i].Name < v[j].Name })
+	return v
 }
 
 func (s *Session) applySetupLocked(setup SessionSetup) {
