@@ -48,6 +48,10 @@ type Project struct {
 	Name    string    `json:"name"`
 	Folders []Folder  `json:"folders"` // first is the default working folder
 	Created time.Time `json:"created"`
+	// DefaultAgent and DefaultModel override the global default agent for
+	// new tabs of this project (empty: follow the global setting).
+	DefaultAgent AgentID `json:"defaultAgent,omitempty"`
+	DefaultModel string  `json:"defaultModel,omitempty"`
 }
 
 // Folder is one directory of a project; usually a git repo root.

@@ -3,6 +3,7 @@
   var h = cce.h;
   cce.views = cce.views || {};
   var ICON = { markdown: "¶", html: "◇", mermaid: "⌬", image: "▨", plan: "☑" };
+  var KICON = { markdown: "file-text", html: "globe", mermaid: "list-tree", image: "image", plan: "check" };
   var KIND = { markdown: "文件", html: "網頁", mermaid: "圖表", image: "圖片", plan: "計畫" };
   var RENDERER = { markdown: "markdown", html: "html", mermaid: "mermaid", image: "image", plan: "plan" };
   var EXTKIND = {}; /* kind -> {url, title}, filled from ext.kinds */
@@ -100,7 +101,7 @@
           if (multi && a.project !== last) { last = a.project; listEl.appendChild(h("div", { class: "agrp" }, ctx.projectName(a.project))); }
           var v = (a.versions || []).length, un = unsent(a);
           var r = h("div", { class: "arow", role: "option", tabindex: "0", "aria-selected": String(!!cur && cur.id === a.id), onclick: function () { select(a.id); } },
-            h("span", { class: "k", title: KIND[a.kind] || a.kind }, ICON[a.kind] || "▣"),
+            h("span", { class: "k", title: KIND[a.kind] || a.kind }, cce.icon(KICON[a.kind] || "box")),
             h("span", { class: "grow ellipsis" }, a.title),
             un ? h("span", { class: "un", title: "未送回的留言" }, "✎" + un) : null,
             h("span", { class: "meta" }, "v" + v + " · " + cce.ago(a.updated)));

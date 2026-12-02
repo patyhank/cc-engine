@@ -4,6 +4,8 @@
   cce.views = cce.views || {};
   var q = cce.q, viewParam = q.get("view") || "artifacts";
   var ctx = { project: q.get("project") || "", scope: "project", projects: [], onScope: [] };
+  /* Hosted by the native right panel (which owns the tab row): show only the scope controls. */
+  if (q.get("view")) document.body.classList.add("embedded");
   var tabsEl = document.getElementById("tabs"), viewEl = document.getElementById("view");
   var scopeSel = document.getElementById("scope"), pname = document.getElementById("pname");
   var mounted = {}, current = "";

@@ -351,7 +351,7 @@ func TestBindingsContract(t *testing.T) {
 	b := NewBindings(svc)
 	for _, m := range []string{"projects.list", "sessions.list", "output.list", "tasks.list", "tasks.get", "tasks.confirm",
 		"tasks.hold", "tasks.cancel", "tasks.supplement", "artifacts.list", "artifacts.get", "artifacts.comment",
-		"artifacts.send", "agents.list", "attachments.save", "ui.focusSession"} {
+		"artifacts.send", "agents.list", "attachments.save", "ui.focusSession", "ui.zoom"} {
 		found := false
 		for _, x := range b.Methods() {
 			found = found || x == m

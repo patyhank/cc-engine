@@ -47,6 +47,26 @@
     if (Array.isArray(c)) c.forEach(function (x) { add(e, x); });
     else e.appendChild(c.nodeType ? c : document.createTextNode(String(c)));
   }
+  /* Line icon (Lucide, icons.js) as an inline SVG sized by .ico; decorative unless labelled. */
+  cce.icon = function (name, label) {
+    var body = (w.CCE_ICONS || {})[name] || "";
+    var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "ico");
+    if (label) { s.setAttribute("role", "img"); s.setAttribute("aria-label", label); } else s.setAttribute("aria-hidden", "true");
+    s.innerHTML = body;
+    return s;
+  };
+  /* Zoom chords never reach the native window while a WebView has focus: forward them. */
+  document.addEventListener("keydown", function (e) {
+    if (!e.ctrlKey || e.metaKey) return;
+    var d = null, k = e.key, c = e.code;
+    if (k === "=" || k === "+" || c === "NumpadAdd" || c === "Equal") d = 1;
+    else if (k === "-" || k === "_" || c === "NumpadSubtract" || c === "Minus") d = -1;
+    else if ((k === "0" || c === "Numpad0" || c === "Digit0") && !e.shiftKey) d = 0;
+    if (d === null) return;
+    e.preventDefault();
+    try { Promise.resolve(cce.call("ui.zoom", { dir: d })).catch(function () {}); } catch (x) {}
+  }, true);
   cce.clear = function (e) { while (e.firstChild) e.removeChild(e.firstChild); return e; };
   cce.esc = function (s) { return w.md.esc(s); };
   cce.toast = function (text, level) {

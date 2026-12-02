@@ -106,15 +106,15 @@
           kv("更新", cce.ago(t.updated))
         ]));
         var chips = h("div", { class: "chips" });
-        if (p.summary) chips.appendChild(h("span", { class: "chip", title: p.summary }, "摘要"));
-        (p.files || []).forEach(function (f) { chips.appendChild(h("span", { class: "chip mono", title: f.path }, "▤ " + f.path.split(/[\\/]/).slice(-2).join("/"))); });
-        (p.logs || []).length && chips.appendChild(h("span", { class: "chip" }, "紀錄 " + p.logs.length));
-        (p.artifacts || []).forEach(function (id) { chips.appendChild(h("button", { class: "chip", type: "button", onclick: function () { cce.openArtifact(id); } }, "▣ " + id)); });
+        if (p.summary) chips.appendChild(h("span", { class: "chip", title: p.summary }, cce.icon("file-text"), "摘要"));
+        (p.files || []).forEach(function (f) { chips.appendChild(h("span", { class: "chip mono", title: f.path }, cce.icon("file"), f.path.split(/[\\/]/).slice(-2).join("/"))); });
+        (p.logs || []).length && chips.appendChild(h("span", { class: "chip" }, cce.icon("list-tree"), "紀錄 " + p.logs.length));
+        (p.artifacts || []).forEach(function (id) { chips.appendChild(h("button", { class: "chip", type: "button", onclick: function () { cce.openArtifact(id); } }, cce.icon("box"), id)); });
         if (chips.childNodes.length) detail.appendChild(chips);
         if (t.result) detail.append(h("div", { class: "sec" }, "結果"), h("div", { class: "md", html: md.render(t.result) }));
 
         var acts = h("div", { class: "row" });
-        if (t.session) acts.appendChild(h("button", { class: "btn", type: "button", onclick: function () { cce.focusSession(t.session); } }, "前往分頁"));
+        if (t.session) acts.appendChild(h("button", { class: "btn", type: "button", onclick: function () { cce.focusSession(t.session); } }, cce.icon("terminal"), "前往分頁"));
         if (t.state === "proposed") acts.appendChild(h("span", { class: "dim" }, "尚未送出：請在輸出區的交接卡片確認"));
         if (!TERMINAL[t.state]) acts.appendChild(h("button", { class: "btn danger", type: "button", onclick: function () {
           cce.guard(cce.call("tasks.cancel", { id: t.id }), "已取消任務").then(refreshOne);
@@ -146,8 +146,8 @@
         cce.ctrlEnter(ta, function () { send(false); });
         ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.ctrlKey && e.shiftKey) { e.preventDefault(); send(true); } });
         detail.append(ta, thumbs, h("div", { class: "row" }, h("span", { class: "grow dim" }, h("kbd", {}, "Ctrl+Enter"), " 排入佇列  ", h("kbd", {}, "Ctrl+Shift+Enter"), " 插話"),
-          h("button", { class: "btn", type: "button", disabled: ended, onclick: function () { send(false); } }, "排入佇列"),
-          h("button", { class: "btn warn", type: "button", disabled: ended, title: "中斷 agent 並立刻送出", onclick: function () { send(true); } }, "立即插話")));
+          h("button", { class: "btn", type: "button", disabled: ended, onclick: function () { send(false); } }, cce.icon("clock"), "排入佇列"),
+          h("button", { class: "btn warn", type: "button", disabled: ended, title: "中斷 agent 並立刻送出", onclick: function () { send(true); } }, cce.icon("zap"), "立即插話")));
       }
       function refreshOne() {
         return cce.call("tasks.get", { id: sel }).then(function (t) { tasks[t.id] = t; paint(); paintDetail(); });

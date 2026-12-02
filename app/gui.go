@@ -89,12 +89,21 @@ type gui struct {
 	panelW        float32
 	panelOpen     bool
 
-	dlg      newSessionDialog
-	models   map[model.AgentID][]string
-	agents   []extapi.AgentInfo
-	pal      command.State
-	menuOpen bool
-	toast    string
+	dlg       newSessionDialog
+	pdlg      projectSettings
+	st        uiState
+	typed     map[model.ID]bool // sessions that got keyboard input (guarded by mu)
+	bar       ctxBar
+	splitOpen bool
+	logoOpen  bool
+	scaled    bool
+	baseTheme *ui.Theme
+	models    map[model.AgentID][]string
+	agents    []extapi.AgentInfo
+	pal       command.State
+	menuOpen  bool
+	toast     string
+	usage     func() string // usage.StatusText of the latest snapshot (set by the usage meter)
 
 	fontBusy   bool   // the Chinese font is downloading
 	fontStatus string // its progress, shown in the status bar
@@ -104,12 +113,13 @@ func newGUI(svc *Services) *gui {
 	g := &gui{
 		svc: svc, outViews: map[model.ID]*mygo.WebView{}, splitPct: map[model.ID]*float32{},
 		maxTerm: map[model.ID]bool{}, panelW: 380, panelOpen: true, models: map[model.AgentID][]string{},
+		st: loadUIState(), typed: map[model.ID]bool{},
 	}
 	g.pal.Label = "命令面板"
 	g.pal.Placeholder = "輸入命令…"
 	g.pal.EmptyText = "沒有符合的命令"
-	if ps := svc.Projects.List(); len(ps) > 0 {
-		g.activeProject = ps[0].ID
+	if p, ok := startupProject(svc.Projects.List(), g.st.LastProject); ok {
+		g.activeProject = p.ID
 	}
 	svc.Sessions.onChange = g.invalidate
 	svc.UI.attach(g)
@@ -142,7 +152,7 @@ func (g *gui) drain() {
 
 func (g *gui) createWindow() {
 	g.win = mygo.NewWindow(mygo.WindowOptions{
-		Title:           "cc-engine",
+		Title:           "CC Engine",
 		Width:           1360,
 		Height:          860,
 		MinWidth:        760,
@@ -152,7 +162,7 @@ func (g *gui) createWindow() {
 		Content:         ui.View(g.view),
 	})
 	g.win.OnClosed(func() { g.svc.Sessions.CloseAll() })
-	go g.refreshAgents()
+	go g.startup()
 	if os.Getenv("CCE_DEBUG_AUTOSESSION") != "" {
 		go g.debugAutoSession()
 	}
@@ -225,6 +235,114 @@ func (g *gui) focusWindow() {
 	g.win.Focus()
 }
 
+// startup detects the installed agents, then opens the window straight into a
+// running default-agent terminal: the last project (or the scratch project on
+// a first launch with nothing configured).
+func (g *gui) startup() {
+	l, _ := g.svc.Agents.List(context.Background())
+	g.post(func() {
+		if l != nil {
+			g.agents = l
+		}
+		g.startupOpen()
+	})
+}
+
+func (g *gui) startupOpen() {
+	p, ok := startupProject(g.svc.Projects.List(), g.st.LastProject)
+	if !ok {
+		var err error
+		if p, err = ensureScratch(g.svc.Projects, scratchDir()); err != nil {
+			g.toast = "無法建立 Scratch 專案: " + err.Error()
+			return
+		}
+	}
+	g.switchProject(p.ID)
+	if g.projectHasTab(p.ID) {
+		return
+	}
+	g.launch(tabSpec{project: p.ID})
+}
+
+func (g *gui) projectHasTab(id model.ID) bool {
+	for _, s := range g.svc.Sessions.List() {
+		if s.Project == id {
+			return true
+		}
+	}
+	return false
+}
+
+// tabSpec describes a tab to open. Empty agent means the project's default
+// agent (and default model); replace is a fresh tab that this one supersedes.
+type tabSpec struct {
+	project model.ID
+	folder  string
+	agent   model.AgentID
+	model   string
+	replace model.ID
+}
+
+// launch opens a tab with the agent's own TUI in the project's folder.
+func (g *gui) launch(sp tabSpec) {
+	if sp.project == "" {
+		sp.project = g.activeProject
+	}
+	p, ok := g.svc.Projects.Get(sp.project)
+	if !ok || len(p.Folders) == 0 {
+		g.toast = "請先開啟一個資料夾"
+		return
+	}
+	folder := p.Folders[0]
+	for _, f := range p.Folders {
+		if sp.folder != "" && sameDir(f.Path, sp.folder) {
+			folder = f
+		}
+	}
+	if sp.agent == "" {
+		sp.agent = resolveAgent(p, g.st.DefaultAgent, g.agents)
+		if sp.model == "" {
+			sp.model = resolveModel(p, sp.agent)
+		}
+	}
+	req := core.OpenRequest{Project: p.ID, Folder: folder.Path, Dir: folder.Path, Agent: sp.agent, Model: sp.model}
+	go func() {
+		s, err := g.svc.Sessions.Open(context.Background(), req)
+		g.post(func() {
+			if err != nil {
+				g.toast = "無法開啟 " + agentNames[req.Agent] + ": " + err.Error()
+				return
+			}
+			g.activate(s.ID)
+			if sp.replace != "" && sp.replace != s.ID {
+				g.closeTab(sp.replace)
+				g.activate(s.ID)
+			}
+		})
+	}()
+}
+
+// isFresh reports whether the tab can still be swapped for another agent or
+// folder: nothing was typed or sent to it yet.
+func (g *gui) isFresh(id model.ID) bool {
+	s, ok := g.svc.Sessions.Get(id)
+	if !ok || s.State != model.StateIdle || s.Task != "" {
+		return false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return !g.typed[id]
+}
+
+// respawn applies a context-bar change: a fresh tab is replaced, a used one
+// stays and a new tab opens next to it.
+func (g *gui) respawn(old model.ID, sp tabSpec) {
+	if g.isFresh(old) {
+		sp.replace = old
+	}
+	g.launch(sp)
+}
+
 func (g *gui) refreshAgents() {
 	l, err := g.svc.Agents.List(context.Background())
 	if err != nil {
@@ -239,12 +357,21 @@ func (g *gui) activate(id model.ID) {
 	g.activeSession = id
 	if s, ok := g.svc.Sessions.Get(id); ok && s.Project != "" {
 		g.activeProject = s.Project
+		g.rememberProject()
 	}
 	g.invalidate()
 }
 
+func (g *gui) rememberProject() {
+	if g.activeProject != "" && g.st.LastProject != g.activeProject {
+		g.st.LastProject = g.activeProject
+		g.st.save()
+	}
+}
+
 func (g *gui) switchProject(id model.ID) {
 	g.activeProject = id
+	g.rememberProject()
 	for _, s := range g.svc.Sessions.List() {
 		if s.Project == id {
 			g.activeSession = s.ID
@@ -282,18 +409,25 @@ func (g *gui) toggleMaxTerm() {
 
 // hotkey sees keys before the terminal does.
 func (g *gui) hotkey(mods ui.Modifiers, key ui.Key) bool {
+	if dir, ok := zoomChord(mods, key); ok {
+		g.adjustScale(scaleUI, dir)
+		return true
+	}
 	switch {
 	case mods == ui.Ctrl|ui.Shift && key == ui.KeyP:
 		g.pal.Open = true
 	case mods == ui.Ctrl|ui.Shift && key == ui.KeyUp:
 		g.toggleMaxTerm()
 	case mods == ui.Ctrl|ui.Shift && key == ui.KeyT:
-		g.openNewSession("", "")
+		g.launch(tabSpec{})
 	case mods == ui.Ctrl && key == ui.KeyTab:
 		g.cycle(1)
 	case mods == ui.Ctrl|ui.Shift && key == ui.KeyTab:
 		g.cycle(-1)
 	default:
+		g.mu.Lock()
+		g.typed[g.activeSession] = true
+		g.mu.Unlock()
 		return false
 	}
 	g.invalidate()
@@ -312,10 +446,17 @@ func (g *gui) openNewSession(project model.ID, folder string) {
 		project = g.activeProject
 	}
 	labels, ids := g.projectLabels()
-	g.dlg = newSessionDialog{open: true, agent: agentNames[model.AgentClaude], model: defaultModelLabel}
+	g.dlg = newSessionDialog{open: true, model: defaultModelLabel}
 	for i, id := range ids {
 		if id == project {
 			g.dlg.project = labels[i]
+		}
+	}
+	if p, ok := g.svc.Projects.Get(project); ok {
+		a := resolveAgent(p, g.st.DefaultAgent, g.agents)
+		g.dlg.agent = agentNames[a]
+		if m := resolveModel(p, a); m != "" {
+			g.dlg.model = m
 		}
 	}
 	if folder != "" {
@@ -379,8 +520,12 @@ func (g *gui) pickFolder(title string, then func(path string)) {
 
 // openFolder opens a folder: into its existing project, or as a new project.
 func (g *gui) openFolder(path string) {
+	cur := g.activeSession
 	if p, ok := g.svc.Projects.ForPath(path); ok {
 		g.switchProject(p.ID)
+		if !g.projectHasTab(p.ID) || cur != "" {
+			g.respawnIn(cur, tabSpec{project: p.ID, folder: path})
+		}
 		return
 	}
 	p, err := g.svc.Projects.Create(filepath.Base(path), path)
@@ -389,7 +534,17 @@ func (g *gui) openFolder(path string) {
 		return
 	}
 	g.switchProject(p.ID)
-	g.openNewSession(p.ID, "")
+	g.respawnIn(cur, tabSpec{project: p.ID})
+}
+
+// respawnIn opens the default agent in a project, replacing the given tab
+// when it is still fresh.
+func (g *gui) respawnIn(old model.ID, sp tabSpec) {
+	if old != "" {
+		g.respawn(old, sp)
+		return
+	}
+	g.launch(sp)
 }
 
 func (g *gui) addFolder(project model.ID, path string) {
@@ -436,7 +591,7 @@ func (g *gui) createSession() {
 	if folder.Path == "" {
 		folder = proj.Folders[0]
 	}
-	agent := model.AgentClaude
+	agent := resolveAgent(proj, g.st.DefaultAgent, g.agents)
 	for _, a := range model.AllAgents {
 		if agentNames[a] == d.agent {
 			agent = a
@@ -479,8 +634,10 @@ func (g *gui) createSession() {
 
 func (g *gui) paletteItems() []command.Item {
 	items := []command.Item{
-		{ID: "session.new", Title: "新增工作階段…", Detail: "專案 → 資料夾 → Agent", Shortcut: command.Shortcut{Mods: ui.Ctrl | ui.Shift, Key: ui.KeyT}},
+		{ID: "session.new", Title: "新增分頁 (預設 Agent)", Detail: "在目前專案的第一個資料夾", Shortcut: command.Shortcut{Mods: ui.Ctrl | ui.Shift, Key: ui.KeyT}},
+		{ID: "session.advanced", Title: "進階新增分頁…", Detail: "資料夾、模型、任務名稱、初始提示、隔離 worktree"},
 		{ID: "folder.open", Title: "開啟資料夾…", Detail: "加入既有專案或建立新專案"},
+		{ID: "project.settings", Title: "專案設定…", Detail: "預設 Agent 與模型"},
 		{ID: "terminal.max", Title: "最大化 / 還原終端機", Shortcut: command.Shortcut{Mods: ui.Ctrl | ui.Shift, Key: ui.KeyUp}},
 		{ID: "panel.toggle", Title: "顯示 / 隱藏右側面板"},
 		{ID: "panel.artifacts", Title: "右側面板: 成品"},
@@ -490,6 +647,7 @@ func (g *gui) paletteItems() []command.Item {
 		{ID: "tab.prev", Title: "上一個分頁", Shortcut: command.Shortcut{Mods: ui.Ctrl | ui.Shift, Key: ui.KeyTab}},
 	}
 	items = append(items, g.fontItems()...)
+	items = append(items, scaleItems()...)
 	for _, p := range g.svc.Projects.List() {
 		items = append(items,
 			command.Item{ID: "project.switch:" + string(p.ID), Title: "切換專案: " + p.Name, Keywords: "project"},
@@ -512,7 +670,11 @@ func (g *gui) paletteItems() []command.Item {
 func (g *gui) runCommand(id string) {
 	switch {
 	case id == "session.new":
+		g.launch(tabSpec{})
+	case id == "session.advanced":
 		g.openNewSession("", "")
+	case id == "project.settings":
+		g.openProjectSettings()
 	case id == "folder.open":
 		g.pickFolder("開啟資料夾", g.openFolder)
 	case id == "terminal.max":
@@ -529,6 +691,7 @@ func (g *gui) runCommand(id string) {
 		g.cycle(1)
 	case id == "tab.prev":
 		g.cycle(-1)
+	case g.runScaleCommand(id):
 	case id == cmdFontCNGet:
 		g.downloadCNFont()
 	case id == cmdFontCNRemove:
@@ -580,6 +743,7 @@ func (g *gui) outputView(id model.ID) *mygo.WebView {
 		return nil
 	}
 	g.outViews[id] = v
+	g.zoomView(v, id)
 	return v
 }
 
@@ -659,6 +823,7 @@ func (g *gui) panelView() *mygo.WebView {
 			return nil
 		}
 		g.panel = v
+		v.Page().SetZoomFactor(float64(uiZoom))
 	}
 	return g.panel
 }
@@ -703,6 +868,16 @@ func (g *gui) view(c *ui.Context) {
 	if g.win == nil {
 		return
 	}
+	if !g.scaled {
+		g.scaled = true
+		g.applyScale()
+	}
+	if g.baseTheme == nil {
+		t := *c.Theme()
+		g.baseTheme = &t
+	}
+	th := themeScaled(*g.baseTheme)
+	c.SetTheme(&th)
 	snap := g.snapshot()
 	if g.toast != "" {
 		c.Toast(g.toast)
@@ -711,11 +886,20 @@ func (g *gui) view(c *ui.Context) {
 	if c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyP) {
 		g.pal.Open = true
 	}
+	if c.Shortcut(ui.Ctrl, ui.KeyEqual) || c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyEqual) {
+		g.adjustScale(scaleUI, 1)
+	}
+	if c.Shortcut(ui.Ctrl, ui.KeyMinus) {
+		g.adjustScale(scaleUI, -1)
+	}
+	if c.Shortcut(ui.Ctrl, ui.Key0) {
+		g.adjustScale(scaleUI, 0)
+	}
 	if c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyUp) {
 		g.toggleMaxTerm()
 	}
 	if c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyT) {
-		g.openNewSession("", "")
+		g.launch(tabSpec{})
 	}
 	ui.Column(c).Fill().Background(colChrome).Children(func() {
 		g.titleBar(c, snap)
@@ -725,6 +909,7 @@ func (g *gui) view(c *ui.Context) {
 		g.statusBar(c, snap)
 	})
 	g.newSessionModal(c)
+	g.projectSettingsModal(c)
 	if id, ok := command.Palette(c, &g.pal, g.paletteItems()); ok {
 		g.runCommand(id)
 	}
@@ -732,11 +917,11 @@ func (g *gui) view(c *ui.Context) {
 
 // flat is a small borderless clickable label.
 func (g *gui) flat(c *ui.Context, key any, label string, tip string, fg ui.Color) (ui.Element, bool) {
-	e := ui.Row(c.Key(key)).Padding(0, 10).Height(28).AlignItems(ui.Center).Radius(4)
+	e := ui.Row(c.Key(key)).Padding(0, 10).Height(z(28)).AlignItems(ui.Center).Radius(4)
 	if e.Hovered() {
 		e.Background(colFlyout)
 	}
-	e.Children(func() { ui.Text(c, label).TextColor(fg).FontSize(13) })
+	e.Children(func() { ui.Text(c, label).TextColor(fg).FontSize(z(13)) })
 	if tip != "" {
 		e.Tooltip(tip)
 	}
@@ -745,70 +930,146 @@ func (g *gui) flat(c *ui.Context, key any, label string, tip string, fg ui.Color
 
 func (g *gui) titleBar(c *ui.Context, snap snapshot) {
 	bar := c.TitleBar()
-	ui.Row(c).Height(max(bar.Height, 38)).Padding(0, bar.Right, 0, bar.Left+8).Gap(2).AlignItems(ui.Center).
+	ui.Row(c).Height(max(bar.Height, z(38))).Padding(0, bar.Right, 0, bar.Left+8).Gap(2).AlignItems(ui.Center).
 		Background(colChrome).Children(func() {
-		ui.Text(c, "cc-engine").TextColor(colAccent).Bold().FontSize(13).Margin(0, 8, 0, 0)
+		g.logo(c, snap)
 		for _, grp := range snap.groups {
 			g.projectChip(c, grp.Project, grp.Project.ID == g.activeProject)
 			for _, tab := range grp.Tabs {
 				g.tab(c, tab, tab.ID == g.activeSession)
 			}
 		}
-		if _, clicked := g.flat(c, "new", "+", "新增工作階段 (Ctrl+Shift+T)", colMuted); clicked {
-			g.openNewSession("", "")
+		// Split "+": the project's default agent now, the arrow lists the agents.
+		if g.iconBtn(c, "new", "plus", "新分頁: 預設 Agent (Ctrl+Shift+T)", colMuted).Clicked() {
+			g.launch(tabSpec{})
 		}
-		menu := ui.Row(c.Key("menu")).Padding(0, 8).Height(28).AlignItems(ui.Center).Radius(4)
-		if menu.Hovered() || g.menuOpen {
-			menu.Background(colFlyout)
+		arrow := g.iconBtn(c, "new-menu", "chevron-down", "選擇 Agent", colMuted)
+		if arrow.Clicked() {
+			g.splitOpen = !g.splitOpen
 		}
-		menu.Children(func() { ui.Text(c, "▾").TextColor(colMuted) })
+		ui.Popover(c, arrow, &g.splitOpen, func() { g.agentMenu(c, snap) })
+		// The free space drags the window.
+		ui.Row(c).Grow(1).Height(z(28)).DragWindow()
+		if g.iconBtn(c, "pal", "search", "命令面板 (Ctrl+Shift+P)", colMuted).Clicked() {
+			g.pal.Open = true
+		}
+		menu := g.iconBtn(c, "menu", "ellipsis", "選單", colMuted)
 		if menu.Clicked() {
 			g.menuOpen = !g.menuOpen
 		}
 		ui.Popover(c, menu, &g.menuOpen, func() { g.dropdown(c, snap) })
-		// The free space drags the window.
-		ui.Row(c).Grow(1).Height(28).DragWindow()
-		if _, clicked := g.flat(c, "pal", "命令 Ctrl+Shift+P", "", colDim); clicked {
-			g.pal.Open = true
+	})
+}
+
+// iconBtn is a small borderless icon button with a tooltip.
+// logo is the app icon at the left of the title bar; it opens the app menu.
+func (g *gui) logo(c *ui.Context, snap snapshot) {
+	e := ui.Row(c.Key("logo")).Width(z(30)).Height(z(28)).Justify(ui.Center).AlignItems(ui.Center).Radius(4).Margin(0, 6, 0, 0).Label("CC Engine")
+	if e.Hovered() || g.logoOpen {
+		e.Background(colFlyout)
+	}
+	e.Children(func() {
+		if l := logoSVG(); l != nil {
+			ui.Image(c, l).Width(z(16)).Height(z(16))
 		}
+	})
+	e.Tooltip("CC Engine " + Version)
+	if e.Clicked() {
+		g.logoOpen = !g.logoOpen
+	}
+	ui.Popover(c, e, &g.logoOpen, func() { g.dropdown(c, snap) })
+}
+
+func (g *gui) iconBtn(c *ui.Context, key any, name, tip string, fg ui.Color) ui.Element {
+	e := ui.Row(c.Key(key)).Width(z(28)).Height(z(28)).Justify(ui.Center).AlignItems(ui.Center).Radius(4).Label(tip)
+	if e.Hovered() {
+		e.Background(colFlyout)
+	}
+	e.Children(func() { icon(c, name, 16, fg) })
+	e.Tooltip(tip)
+	return e
+}
+
+// menuItem is one row of a flyout: icon, label, optional hint.
+func (g *gui) menuItem(c *ui.Context, key, ico, label, hint string, fn func(), closeFlag *bool) {
+	e := ui.Row(c.Key(key)).Padding(6, 10).Gap(8).Radius(4).AlignItems(ui.Center)
+	if e.Hovered() {
+		e.Background(colLine2)
+	}
+	e.Children(func() {
+		if ico != "" {
+			icon(c, ico, 16, colMuted)
+		} else {
+			ui.Row(c).Width(z(16))
+		}
+		ui.Text(c, label).TextColor(colText)
+		ui.Row(c).Grow(1)
+		if hint != "" {
+			ui.Text(c, hint).TextColor(colDim).FontSize(z(12))
+		}
+	})
+	if e.Clicked() {
+		*closeFlag = false
+		fn()
+	}
+}
+
+// agentMenu is the arrow beside "+": installed agents to open directly, and
+// the advanced dialog.
+func (g *gui) agentMenu(c *ui.Context, snap snapshot) {
+	ui.Column(c).Padding(4).Background(colFlyout).Border(1, colLine2).Radius(6).Width(z(250)).Children(func() {
+		def := resolveAgent(snap.project, g.st.DefaultAgent, g.agents)
+		folder := ""
+		if s := snap.active; s != nil && s.Project == g.activeProject {
+			folder = s.Folder
+		}
+		for _, a := range installedAgents(g.agents) {
+			a := a
+			hint := ""
+			if a == def {
+				hint = "預設"
+			}
+			g.menuItem(c, "ag-"+string(a), agentIcon(a), agentNames[a], hint, func() {
+				g.launch(tabSpec{project: g.activeProject, folder: folder, agent: a})
+			}, &g.splitOpen)
+		}
+		ui.Divider(c)
+		g.menuItem(c, "ag-more", "ellipsis", "更多選項…", "", func() { g.openNewSession("", "") }, &g.splitOpen)
 	})
 }
 
 func (g *gui) dropdown(c *ui.Context, snap snapshot) {
-	ui.Column(c).Padding(4).Background(colFlyout).Border(1, colLine2).Radius(6).Width(260).Children(func() {
-		item := func(key, label string, fn func()) {
-			e := ui.Row(c.Key(key)).Padding(6, 10).Radius(4)
-			if e.Hovered() {
-				e.Background(colLine2)
-			}
-			e.Children(func() { ui.Text(c, label).TextColor(colText) })
-			if e.Clicked() {
-				g.menuOpen = false
-				fn()
-			}
+	if g.logoOpen {
+		g.menuOpen = true // items close menuOpen; mirror it below
+	}
+	defer func() {
+		if !g.menuOpen {
+			g.logoOpen = false
 		}
-		item("m-new", "新增工作階段…", func() { g.openNewSession("", "") })
-		item("m-open", "開啟資料夾…", func() { g.pickFolder("開啟資料夾", g.openFolder) })
+	}()
+	ui.Column(c).Padding(4).Background(colFlyout).Border(1, colLine2).Radius(6).Width(z(280)).Children(func() {
+		g.menuItem(c, "m-new", "plus", "新增分頁 (預設 Agent)", "Ctrl+Shift+T", func() { g.launch(tabSpec{}) }, &g.menuOpen)
+		g.menuItem(c, "m-adv", "ellipsis", "進階新增分頁…", "", func() { g.openNewSession("", "") }, &g.menuOpen)
+		g.menuItem(c, "m-open", "folder-open", "開啟資料夾…", "", func() { g.pickFolder("開啟資料夾", g.openFolder) }, &g.menuOpen)
 		if g.activeProject != "" {
-			name := snap.project.Name
 			pid := g.activeProject
-			item("m-add", "加入資料夾到「"+name+"」…", func() {
+			g.menuItem(c, "m-add", "folder", "加入資料夾到「"+snap.project.Name+"」…", "", func() {
 				g.pickFolder("加入資料夾", func(p string) { g.addFolder(pid, p) })
-			})
+			}, &g.menuOpen)
+			g.menuItem(c, "m-set", "settings", "專案設定…", "", g.openProjectSettings, &g.menuOpen)
 		}
 		ui.Divider(c)
 		for _, p := range snap.projects {
-			label := p.Name
+			ico := ""
 			if p.ID == g.activeProject {
-				label = "● " + label
-			} else {
-				label = "   " + label
+				ico = "check"
 			}
 			pid := p.ID
-			item("m-p-"+string(p.ID), label+fmt.Sprintf("  (%d 個資料夾)", len(p.Folders)), func() { g.switchProject(pid) })
+			g.menuItem(c, "m-p-"+string(p.ID), ico, p.Name, fmt.Sprintf("%d 個資料夾", len(p.Folders)), func() { g.switchProject(pid) }, &g.menuOpen)
 		}
 		ui.Divider(c)
-		item("m-pal", "命令面板", func() { g.pal.Open = true })
+		g.menuItem(c, "m-pal", "search", "命令面板", "Ctrl+Shift+P", func() { g.pal.Open = true }, &g.menuOpen)
+		g.menuItem(c, "m-about", "", "關於 CC Engine "+Version, "", func() { g.toast = "CC Engine " + Version }, &g.menuOpen)
 	})
 }
 
@@ -817,11 +1078,11 @@ func (g *gui) projectChip(c *ui.Context, p model.Project, active bool) {
 	if active {
 		fg, bg = colAccent, colSurface
 	}
-	chip := ui.Row(c.Key("chip-"+string(p.ID))).Padding(2, 8).Height(22).AlignItems(ui.Center).Radius(4).
+	chip := ui.Row(c.Key("chip-"+string(p.ID))).Padding(2, 8).Height(z(22)).AlignItems(ui.Center).Radius(4).
 		Background(bg).Margin(0, 4, 0, 8)
 	chip.Children(func() {
-		ui.Text(c, p.Name).TextColor(fg).FontSize(12).Bold()
-		ui.Text(c, fmt.Sprintf(" %d", len(p.Folders))).TextColor(colDim).FontSize(11)
+		ui.Text(c, p.Name).TextColor(fg).FontSize(z(12)).Bold()
+		ui.Text(c, fmt.Sprintf(" %d", len(p.Folders))).TextColor(colDim).FontSize(z(11))
 	})
 	chip.Tooltip(chipTooltip(p))
 	if chip.Clicked() {
@@ -842,14 +1103,14 @@ func (g *gui) tab(c *ui.Context, s model.Session, active bool) {
 	if active {
 		bg = colPane
 	}
-	t := ui.Row(c.Key("tab-"+string(s.ID))).Padding(0, 6, 0, 10).Height(32).Gap(6).AlignItems(ui.Center).Background(bg).Radius(6, 6, 0, 0).
+	t := ui.Row(c.Key("tab-"+string(s.ID))).Padding(0, 6, 0, 10).Height(z(32)).Gap(6).AlignItems(ui.Center).Background(bg).Radius(6, 6, 0, 0).
 		MinWidth(90)
 	if !active && t.Hovered() {
 		t.Background(colSurface)
 	}
 	closeHit := false
 	t.Children(func() {
-		ui.Text(c, "●").TextColor(stateColor(s.State)).FontSize(9)
+		icon(c, agentIcon(s.Agent), 14, stateColor(s.State))
 		title := s.Title
 		if s.Worktree != "" {
 			title += " ⎇"
@@ -858,8 +1119,8 @@ func (g *gui) tab(c *ui.Context, s model.Session, active bool) {
 		if active {
 			fg = colText
 		}
-		ui.Text(c, title).TextColor(fg).FontSize(13)
-		x := ui.Row(c.Key("x-"+string(s.ID))).Padding(0, 5).Height(20).AlignItems(ui.Center).Radius(4)
+		ui.Text(c, title).TextColor(fg).FontSize(z(13))
+		x := ui.Row(c.Key("x-"+string(s.ID))).Padding(0, 5).Height(z(20)).AlignItems(ui.Center).Radius(4)
 		if x.Hovered() {
 			x.Background(colLine2)
 		}
@@ -887,18 +1148,121 @@ func (g *gui) mainArea(c *ui.Context, snap snapshot) {
 	s := snap.active
 	if s == nil {
 		ui.Column(c).Fill().Background(colPane).Justify(ui.Center).AlignItems(ui.Center).Gap(10).Children(func() {
-			ui.Text(c, "尚無工作階段").TextColor(colMuted).FontSize(16)
-			if len(snap.projects) == 0 {
-				ui.Text(c, "先開啟一個資料夾建立專案").TextColor(colDim)
-				if ui.PrimaryButton(c, "開啟資料夾").Clicked() {
-					g.pickFolder("開啟資料夾", g.openFolder)
+			icon(c, "terminal", 28, colDim)
+			ui.Text(c, "沒有開啟的分頁").TextColor(colMuted).FontSize(z(15))
+			if p := snap.project; p.ID != "" {
+				a := resolveAgent(p, g.st.DefaultAgent, g.agents)
+				if ui.PrimaryButton(c, "開啟 "+agentNames[a]).Clicked() {
+					g.launch(tabSpec{})
 				}
-			} else if ui.PrimaryButton(c, "新增工作階段").Clicked() {
-				g.openNewSession("", "")
+			}
+			if ui.Button(c, "開啟資料夾…").Clicked() {
+				g.pickFolder("開啟資料夾", g.openFolder)
 			}
 		})
 		return
 	}
+	ui.Column(c).Fill().Children(func() {
+		g.contextBar(c, snap, s)
+		ui.Column(c).Grow(1).MinHeight(0).Children(func() { g.mainBody(c, snap, s) })
+	})
+}
+
+// ctxBar holds the bound values of the context bar's dropdowns.
+type ctxBar struct {
+	sess                        model.ID
+	project, folder, agent, mdl string
+}
+
+const openFolderLabel = "＋ 開啟資料夾…"
+
+// contextBar is the slim line above the terminal: project, folder, agent and
+// model of the active tab. Changing one swaps a fresh tab (nothing typed yet)
+// for a new one, or opens a new tab next to a used one.
+func (g *gui) contextBar(c *ui.Context, snap snapshot, s *model.Session) {
+	plabels, pids := g.projectLabels()
+	b := &g.bar
+	var proj model.Project
+	for i, id := range pids {
+		if id == s.Project {
+			b.project, proj = plabels[i], snap.projects[i]
+		}
+	}
+	flabels := folderLabels(proj)
+	b.folder = ""
+	for i, f := range proj.Folders {
+		if sameDir(f.Path, s.Folder) && i < len(flabels) {
+			b.folder = flabels[i]
+		}
+	}
+	var alabels []string
+	for _, a := range installedAgents(g.agents) {
+		alabels = append(alabels, agentNames[a])
+	}
+	if !contains(alabels, agentNames[s.Agent]) {
+		alabels = append(alabels, agentNames[s.Agent])
+	}
+	b.agent = agentNames[s.Agent]
+	g.loadModels(s.Agent)
+	mlabels := append([]string{defaultModelLabel}, g.models[s.Agent]...)
+	b.mdl = defaultModelLabel
+	if s.Model != "" {
+		b.mdl = s.Model
+		if !contains(mlabels, s.Model) {
+			mlabels = append(mlabels, s.Model)
+		}
+	}
+	before := *b
+	popts := append(append([]string(nil), plabels...), openFolderLabel)
+	ui.Row(c).Height(z(34)).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(colChrome).Children(func() {
+		sel := func(key, ico string, v *string, opts []string, w float32) {
+			icon(c, ico, 15, colDim)
+			ui.Select(c.Key(key), v, opts).Width(min(z(w), w*1.15))
+		}
+		sel("cb-p", "box", &b.project, popts, 140)
+		sel("cb-f", "folder", &b.folder, flabels, 110)
+		ui.Row(c).Width(z(6))
+		icon(c, agentIcon(s.Agent), 15, colAccent)
+		ui.Select(c.Key("cb-a"), &b.agent, alabels).Width(min(z(140), 140*1.15))
+		ui.Select(c.Key("cb-m"), &b.mdl, mlabels).Width(min(z(150), 150*1.15))
+		ui.Row(c).Grow(1)
+	})
+	switch {
+	case b.project != before.project:
+		if b.project == openFolderLabel {
+			*b = before
+			g.pickFolder("開啟資料夾", g.openFolder)
+			return
+		}
+		for i, l := range plabels {
+			if l == b.project {
+				g.activeProject = pids[i]
+				g.rememberProject()
+				g.respawn(s.ID, tabSpec{project: pids[i]})
+			}
+		}
+	case b.folder != before.folder:
+		for i, l := range flabels {
+			if l == b.folder {
+				g.respawn(s.ID, tabSpec{project: s.Project, folder: proj.Folders[i].Path, agent: s.Agent, model: s.Model})
+			}
+		}
+	case b.agent != before.agent:
+		for _, a := range model.AllAgents {
+			if agentNames[a] == b.agent {
+				g.respawn(s.ID, tabSpec{project: s.Project, folder: s.Folder, agent: a})
+			}
+		}
+	case b.mdl != before.mdl:
+		m := b.mdl
+		if m == defaultModelLabel {
+			m = ""
+		}
+		g.respawn(s.ID, tabSpec{project: s.Project, folder: s.Folder, agent: s.Agent, model: m})
+	}
+}
+
+func (g *gui) mainBody(c *ui.Context, snap snapshot, s *model.Session) {
 	term, _ := g.svc.Sessions.Terminal(s.ID).(*terminal.Terminal)
 	termPane := func() {
 		ui.Column(c).Fill().Background(colTerm).Children(func() {
@@ -948,8 +1312,32 @@ func (g *gui) rightPanel(c *ui.Context, snap snapshot) {
 		}
 	}
 	ui.Column(c).Fill().Background(colPane).Children(func() {
-		ui.Row(c).Padding(4, 6).Background(colChrome).Children(func() {
-			ui.Tabs(c, &g.panelTab, titles...)
+		ui.Row(c).Padding(4, 6).Gap(2).Height(z(34)).AlignItems(ui.Center).Background(colChrome).Children(func() {
+			for i, t := range titles {
+				i, t := i, t
+				on := i == g.panelTab
+				fg := colMuted
+				if on {
+					fg = colText
+				}
+				e := ui.Row(c.Key("pt-"+views[i])).Padding(0, 8).Gap(6).Height(z(26)).AlignItems(ui.Center).Radius(4).Label(t)
+				if on {
+					e.Background(colSurface)
+				} else if e.Hovered() {
+					e.Background(colFlyout)
+				}
+				e.Children(func() {
+					ico := panelIcon(views[i])
+					icon(c, ico, 16, map[bool]ui.Color{true: colAccent, false: fg}[on])
+					if on {
+						ui.Text(c, t).TextColor(fg).FontSize(z(12.5))
+					}
+				})
+				e.Tooltip(t)
+				if e.Clicked() {
+					g.panelTab = i
+				}
+			}
 		})
 		if view != nil {
 			ui.WebView(c, view).Fill()
@@ -957,35 +1345,74 @@ func (g *gui) rightPanel(c *ui.Context, snap snapshot) {
 	})
 }
 
+// panelIcon is the icon of a right-panel view.
+func panelIcon(view string) string {
+	switch {
+	case view == "artifacts":
+		return "box"
+	case view == "tasks":
+		return "list-tree"
+	case strings.Contains(view, "hall"):
+		return "compass"
+	case strings.Contains(view, "council"):
+		return "users"
+	case strings.Contains(view, "root"):
+		return "target"
+	case strings.Contains(view, "skill"):
+		return "sparkles"
+	case strings.Contains(view, "usage"):
+		return "gauge"
+	}
+	return "panel-right"
+}
+
 func (g *gui) statusBar(c *ui.Context, snap snapshot) {
-	ui.Row(c).Height(24).Padding(0, 10).Gap(14).AlignItems(ui.Center).Background(colChrome).Children(func() {
-		item := func(s string, col ui.Color) { ui.Text(c, s).TextColor(col).FontSize(12) }
+	ui.Row(c).Height(z(24)).Padding(0, 10).Gap(14).AlignItems(ui.Center).Background(colChrome).Children(func() {
+		item := func(ico, s string, col ui.Color) {
+			ui.Row(c.Key("sb-" + s)).Gap(5).AlignItems(ui.Center).Children(func() {
+				if ico != "" {
+					icon(c, ico, 13, col)
+				}
+				ui.Text(c, s).TextColor(col).FontSize(z(12))
+			})
+		}
 		if snap.project.Name != "" {
-			item("專案 "+snap.project.Name, colMuted)
+			item("box", snap.project.Name, colMuted)
 		}
 		if s := snap.active; s != nil {
-			item("資料夾 "+filepath.Base(s.Folder), colMuted)
+			item("folder", filepath.Base(s.Folder), colMuted)
 			switch {
 			case s.Worktree != "":
-				item("⎇ "+s.Branch+" ("+s.Worktree+")", colAccent)
+				item("git-branch", s.Branch+" ("+s.Worktree+")", colAccent)
 			case s.Branch != "":
-				item("⎇ "+s.Branch, colMuted)
+				item("git-branch", s.Branch, colMuted)
 			}
 			state := agentNames[s.Agent] + " · " + stateLabel(s.State)
 			if n := g.svc.Sessions.Queued(s.ID); n > 0 {
 				state += fmt.Sprintf(" · 佇列 %d", n)
 			}
-			item(state, stateColor(s.State))
+			item(agentIcon(s.Agent), state, stateColor(s.State))
 		}
 		if g.fontStatus != "" {
-			item(g.fontStatus, colAccent)
+			item("", g.fontStatus, colAccent)
 		}
 		for _, t := range g.svc.UI.statusTexts() {
-			item(t, colDim)
+			item("", t, colDim)
 		}
 		ui.Row(c).Grow(1)
-		item("額度 —", colDim)
+		// Reserved: usage meter (usage.StatusText) and its right-panel view.
+		item("gauge", g.usageText(), colDim)
 	})
+}
+
+// usageText is the status-bar usage slot; the usage meter fills it later.
+func (g *gui) usageText() string {
+	if g.usage != nil {
+		if t := g.usage(); t != "" {
+			return t
+		}
+	}
+	return "用量"
 }
 
 // ---------------------------------------------------------------- new session dialog
@@ -995,8 +1422,8 @@ func (g *gui) newSessionModal(c *ui.Context) {
 	ui.Modal(c, &d.open, func() {
 		plabels, pids := g.projectLabels()
 		if len(plabels) == 0 {
-			ui.Column(c).Padding(16).Gap(10).Width(420).Children(func() {
-				ui.Text(c, "新增工作階段").FontSize(18).Bold()
+			ui.Column(c).Padding(16).Gap(10).Width(z(420)).MaxWidthPercent(94).Children(func() {
+				ui.Text(c, "進階新增分頁").FontSize(z(18)).Bold()
 				ui.Text(c, "還沒有專案。先開啟一個資料夾。").TextColor(colMuted)
 				if ui.PrimaryButton(c, "開啟資料夾").Clicked() {
 					d.open = false
@@ -1025,49 +1452,57 @@ func (g *gui) newSessionModal(c *ui.Context) {
 			}
 		}
 		var alabels []string
-		agentID := model.AgentClaude
-		for _, a := range model.AllAgents {
-			l := agentNames[a]
-			for _, info := range g.agents {
-				if info.ID == a && !info.Installed {
-					l += " (未安裝)"
-				}
-			}
-			if strings.HasPrefix(l, d.agent) {
-				d.agent = l
-				agentID = a
-			}
-			alabels = append(alabels, l)
+		agentID := resolveAgent(proj, g.st.DefaultAgent, g.agents)
+		for _, a := range installedAgents(g.agents) {
+			alabels = append(alabels, agentNames[a])
+		}
+		if len(alabels) == 0 {
+			alabels = []string{agentNames[agentID]}
 		}
 		if !contains(alabels, d.agent) {
-			d.agent = alabels[0]
+			d.agent = agentNames[agentID]
+			if !contains(alabels, d.agent) {
+				d.agent = alabels[0]
+			}
+		}
+		for _, a := range model.AllAgents {
+			if agentNames[a] == d.agent {
+				agentID = a
+			}
 		}
 		g.loadModels(agentID)
 		mlabels := append([]string{defaultModelLabel}, g.models[agentID]...)
 		if !contains(mlabels, d.model) {
 			d.model = defaultModelLabel
 		}
-		ui.Column(c).Padding(16).Gap(10).Width(480).Children(func() {
-			ui.Text(c, "新增工作階段").FontSize(18).Bold()
-			field := func(label string, body func()) {
-				ui.Row(c.Key(label)).Gap(10).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, label).Width(80).TextColor(colMuted)
-					body()
-				})
-			}
-			field("專案", func() { ui.Select(c, &d.project, plabels).Grow(1) })
-			field("資料夾", func() { ui.Select(c, &d.folder, flabels).Grow(1) })
-			field("Agent", func() { ui.Select(c, &d.agent, alabels).Grow(1) })
-			field("模型", func() { ui.Select(c, &d.model, mlabels).Grow(1) })
-			field("任務名稱", func() { ui.TextInput(c, &d.title).Grow(1).Placeholder("例如: 併發登出") })
-			field("初始提示", func() { ui.TextArea(c, &d.prompt).Grow(1).Height(70) })
-			field("隔離", func() {
-				ui.Switch(c, &d.isolate).Disabled(!folderIsGit)
-				txt := "在新的 git worktree 工作 (以任務命名)"
-				if !folderIsGit {
-					txt = "此資料夾不是 git 儲存庫"
+		// The dialog never outgrows the window: the fields scroll, the title
+		// and the buttons stay.
+		ui.Column(c).Padding(16).Gap(10).Width(z(500)).MaxWidthPercent(94).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				icon(c, "square-pen", 18, colAccent)
+				ui.Text(c, "進階新增分頁").FontSize(z(18)).Bold()
+			})
+			ui.Scroll(c).MaxHeightPercent(68).Gap(10).Children(func() {
+				field := func(label string, body func()) {
+					ui.Row(c.Key(label)).Gap(10).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, label).Width(z(72)).TextColor(colMuted)
+						body()
+					})
 				}
-				ui.Text(c, txt).TextColor(colMuted)
+				field("專案", func() { ui.Select(c, &d.project, plabels).Grow(1) })
+				field("資料夾", func() { ui.Select(c, &d.folder, flabels).Grow(1) })
+				field("Agent", func() { ui.Select(c, &d.agent, alabels).Grow(1) })
+				field("模型", func() { ui.Select(c, &d.model, mlabels).Grow(1) })
+				field("任務名稱", func() { ui.TextInput(c, &d.title).Grow(1).Placeholder("例如: 併發登出") })
+				field("初始提示", func() { ui.TextArea(c, &d.prompt).Grow(1).Height(z(70)) })
+				field("隔離", func() {
+					ui.Switch(c, &d.isolate).Disabled(!folderIsGit)
+					txt := "在新的 git worktree 工作 (以任務命名)"
+					if !folderIsGit {
+						txt = "此資料夾不是 git 儲存庫"
+					}
+					ui.Text(c, txt).TextColor(colMuted)
+				})
 			})
 			if d.err != "" {
 				ui.Text(c, d.err).TextColor(colErr)
@@ -1079,6 +1514,137 @@ func (g *gui) newSessionModal(c *ui.Context) {
 				create := ui.PrimaryButton(c, "建立").Disabled(d.busy)
 				if create.Clicked() {
 					g.createSession()
+				}
+			})
+		})
+	})
+}
+
+// ---------------------------------------------------------------- project settings
+
+// projectSettings is the project settings dialog: default agent and model of
+// the project, and the global default agent.
+type projectSettings struct {
+	open                   bool
+	id                     model.ID
+	agent                  string // "" label = follow global
+	model                  string
+	global                 string
+	uiPct, termPct, outPct string
+}
+
+const followGlobalLabel = "跟隨全域設定"
+
+func (g *gui) openProjectSettings() {
+	p, ok := g.svc.Projects.Get(g.activeProject)
+	if !ok {
+		g.toast = "請先選擇專案"
+		return
+	}
+	g.pdlg = projectSettings{open: true, id: p.ID, agent: followGlobalLabel, model: defaultModelLabel}
+	if p.DefaultAgent != "" {
+		g.pdlg.agent = agentNames[p.DefaultAgent]
+	}
+	if p.DefaultModel != "" {
+		g.pdlg.model = p.DefaultModel
+	}
+	g.pdlg.global = agentNames[resolveAgent(model.Project{}, g.st.DefaultAgent, g.agents)]
+	g.pdlg.uiPct, g.pdlg.termPct, g.pdlg.outPct = pctLabel(g.st.UIScale), pctLabel(g.st.TermScale), pctLabel(g.st.OutScale)
+	g.invalidate()
+}
+
+// projectDefaulter is implemented by the real projects store.
+type projectDefaulter interface {
+	SetDefaults(id model.ID, agent model.AgentID, mdl string) (model.Project, error)
+}
+
+func (g *gui) saveProjectSettings() {
+	d := &g.pdlg
+	for _, a := range model.AllAgents {
+		if agentNames[a] == d.global {
+			g.st.DefaultAgent = a
+		}
+	}
+	g.st.UIScale, g.st.TermScale, g.st.OutScale = parsePct(d.uiPct), parsePct(d.termPct), parsePct(d.outPct)
+	g.st.save()
+	g.applyScale()
+	var agent model.AgentID
+	for _, a := range model.AllAgents {
+		if agentNames[a] == d.agent {
+			agent = a
+		}
+	}
+	mdl := d.model
+	if mdl == defaultModelLabel || agent == "" {
+		mdl = ""
+	}
+	if pd, ok := g.svc.Projects.(projectDefaulter); ok {
+		if _, err := pd.SetDefaults(d.id, agent, mdl); err != nil {
+			g.toast = "無法儲存專案設定: " + err.Error()
+			return
+		}
+	}
+	d.open = false
+	g.toast = "已儲存專案設定"
+}
+
+func (g *gui) projectSettingsModal(c *ui.Context) {
+	d := &g.pdlg
+	ui.Modal(c, &d.open, func() {
+		p, _ := g.svc.Projects.Get(d.id)
+		alabels := []string{followGlobalLabel}
+		var glabels []string
+		for _, a := range installedAgents(g.agents) {
+			alabels = append(alabels, agentNames[a])
+			glabels = append(glabels, agentNames[a])
+		}
+		if len(glabels) == 0 {
+			glabels = []string{agentNames[model.AgentClaude]}
+		}
+		if !contains(glabels, d.global) {
+			d.global = glabels[0]
+		}
+		if !contains(alabels, d.agent) {
+			alabels = append(alabels, d.agent)
+		}
+		mlabels := []string{defaultModelLabel}
+		for _, a := range model.AllAgents {
+			if agentNames[a] == d.agent {
+				g.loadModels(a)
+				mlabels = append(mlabels, g.models[a]...)
+			}
+		}
+		if !contains(mlabels, d.model) {
+			d.model = defaultModelLabel
+		}
+		ui.Column(c).Padding(16).Gap(10).Width(z(440)).MaxWidthPercent(94).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				icon(c, "settings", 18, colAccent)
+				ui.Text(c, "設定: "+p.Name).FontSize(z(18)).Bold()
+			})
+			field := func(label string, body func()) {
+				ui.Row(c.Key(label)).Gap(10).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, label).Width(z(96)).TextColor(colMuted)
+					body()
+				})
+			}
+			field("預設 Agent", func() { ui.Select(c, &d.agent, alabels).Grow(1) })
+			field("預設模型", func() { ui.Select(c, &d.model, mlabels).Grow(1).Disabled(d.agent == followGlobalLabel) })
+			ui.Divider(c)
+			field("全域預設 Agent", func() { ui.Select(c, &d.global, glabels).Grow(1) })
+			ui.Text(c, "新分頁 (+ 與 Ctrl+Shift+T) 會用專案的預設 Agent,沒有設定時用全域預設。").TextColor(colDim).FontSize(z(12))
+			ui.Divider(c)
+			pl := pctLabels()
+			field("介面縮放", func() { ui.Select(c, &d.uiPct, pl).Grow(1) })
+			field("終端機字級", func() { ui.Select(c, &d.termPct, pl).Grow(1) })
+			field("輸出文字", func() { ui.Select(c, &d.outPct, pl).Grow(1) })
+			ui.Text(c, "介面縮放: Ctrl+= / Ctrl+- / Ctrl+0 (任何焦點都有效,含終端機與面板)。").TextColor(colDim).FontSize(z(12))
+			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+				if ui.Button(c, "取消").Clicked() {
+					d.open = false
+				}
+				if ui.PrimaryButton(c, "儲存").Clicked() {
+					g.saveProjectSettings()
 				}
 			})
 		})

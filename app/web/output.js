@@ -7,6 +7,15 @@
   var rows = {}, order = [], cards = {}, unseen = 0, agents = [], sessionInfo = {};
 
   var GLYPH = { read: "◧", view: "◧", ls: "◧", list_dir: "◧", grep: "⌕", glob: "⌕", search: "⌕", websearch: "⌕", edit: "✎", write: "✎", multiedit: "✎", apply_patch: "✎", bash: "▸", shell: "▸", powershell: "▸" };
+  function toolIcon(name) {
+    var n = (name || "").toLowerCase();
+    if (/bash|shell|exec|run|command/.test(n)) return "terminal";
+    if (/edit|write|patch|apply|update/.test(n)) return "pencil";
+    if (/grep|glob|search|find|list/.test(n)) return "search";
+    if (/read|view|open|cat/.test(n)) return "file-text";
+    if (/web|fetch|http|browse/.test(n)) return "globe";
+    return "terminal";
+  }
   function glyph(name) { var n = (name || "").toLowerCase(); return GLYPH[n] || (n.indexOf("edit") >= 0 ? "✎" : "⎔"); }
   function atBottom() { return feed.scrollHeight - feed.scrollTop - feed.clientHeight < 48; }
   function toBottom() { feed.scrollTop = feed.scrollHeight; }
@@ -29,7 +38,7 @@
       case "tool": {
         var t = it.tool || {};
         var row = h("div", { class: "tool " + (t.status || ""), tabindex: "0", role: "button", "aria-expanded": "false", title: t.summary || "" },
-          h("span", { class: "g" }, glyph(t.name)), h("span", { class: "nm" }, t.name || "tool"),
+          h("span", { class: "g" }, cce.icon(toolIcon(t.name))), h("span", { class: "nm" }, t.name || "tool"),
           h("span", { class: "sm ellipsis" }, t.summary || ""),
           t.status && t.status !== "ok" ? h("span", { class: "dot s-" + (t.status === "error" ? "error" : "running"), title: t.status }) : null,
           h("span", { class: "tm" }, cce.fmtTime(it.time)));

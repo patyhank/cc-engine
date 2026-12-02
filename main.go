@@ -29,6 +29,7 @@ func main() {
 			exit(relay.RunHook(os.Args[2:]))
 		}
 	}
+	app.Version = version
 	exit(app.Run())
 }
 

@@ -37,6 +37,9 @@ type Bindings struct {
 	FocusSession func(id model.ID)
 	// OpenArtifact is set by the GUI for ui.openArtifact.
 	OpenArtifact func(id model.ID)
+	// Zoom is set by the GUI for ui.zoom {dir}: +1, -1 or 0 (reset), forwarded by
+	// pages that got a zoom chord (WebViews swallow the keys).
+	Zoom func(dir int)
 
 	once  sync.Once
 	table map[string]func(ctx context.Context, raw json.RawMessage) (any, error)
@@ -275,6 +278,18 @@ func (b *Bindings) build() {
 			return nil, errors.New("no extensions")
 		}
 		return s.Extensions.HandleView(ctx, a.Ext, a.View, a.Method, a.Args)
+	}
+	t["ui.zoom"] = func(_ context.Context, raw json.RawMessage) (any, error) {
+		a, err := decode[struct {
+			Dir int `json:"dir"`
+		}](raw)
+		if err != nil {
+			return nil, err
+		}
+		if b.Zoom != nil {
+			b.Zoom(a.Dir)
+		}
+		return map[string]bool{"ok": true}, nil
 	}
 	t["ui.focusSession"] = func(_ context.Context, raw json.RawMessage) (any, error) {
 		a, err := decode[idArgs](raw)

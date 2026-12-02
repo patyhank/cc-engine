@@ -1,4 +1,9 @@
-.tabs{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;background:var(--chrome);border-bottom:1px solid var(--line);flex:none}
+.tabs{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;background:var(--chrome);border-bottom:1px solid var(--line);flex:none;min-width:0}
+.embedded #tabs{display:none}
+.embedded .tabs{height:30px;justify-content:flex-end}
+.embedded .tabs .grow{display:none}
+#pname{flex:0 1 auto;min-width:0;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-block;line-height:18px}
+#scope{flex:0 1 auto;min-width:0;max-width:50%;text-overflow:ellipsis}
 .tab{height:32px;padding:0 10px;background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);cursor:pointer}
 .tab:hover{color:var(--text)}
 .tab[aria-selected=true]{color:var(--text);border-bottom-color:var(--accent)}

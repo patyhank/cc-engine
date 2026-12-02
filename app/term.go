@@ -6,7 +6,6 @@ import (
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
-	"github.com/patyhank/cc-engine/internal/fonts"
 	"github.com/patyhank/cc-engine/internal/paths"
 )
 
@@ -38,7 +37,7 @@ func newPTYFactory(hotkey func(mods ui.Modifiers, key ui.Key) bool) termFactory 
 			Env:           spec.Env,
 			Theme:         wtTheme(),
 			DarkTheme:     wtTheme(),
-			Font:          terminal.Font{Family: fonts.TerminalFamilyList(), Size: termFontSize},
+			Font:          termFont(loadUIState()),
 			NoExitMessage: false,
 			OnTitle:       spec.OnTitle,
 			OnExit:        spec.OnExit,

@@ -33,10 +33,10 @@
     var thumbs = h("div", { class: "thumbs" });
     var imgs = cce.attachImages(sup, thumbs, { onChange: touch });
     var count = h("span", { class: "count" });
-    var bSend = h("button", { class: "btn primary", type: "button", onclick: send }, "送出 ", h("kbd", {}, "Ctrl+Enter"));
-    var bEdit = h("button", { class: "btn", type: "button", onclick: toggleEdit }, "改內容");
-    var bMine = h("button", { class: "btn", type: "button", onclick: doMine }, "我自己來");
-    var bCancel = h("button", { class: "btn danger", type: "button", onclick: doCancel }, "取消");
+    var bSend = h("button", { class: "btn primary", type: "button", onclick: send }, cce.icon("send"), "送出 ", h("kbd", {}, "Ctrl+Enter"));
+    var bEdit = h("button", { class: "btn", type: "button", onclick: toggleEdit }, cce.icon("pencil"), "改內容");
+    var bMine = h("button", { class: "btn", type: "button", onclick: doMine }, cce.icon("terminal"), "我自己來");
+    var bCancel = h("button", { class: "btn danger", type: "button", onclick: doCancel }, cce.icon("x"), "取消");
 
     var ctl = h("div", { class: "ctl" });
     ctl.append(

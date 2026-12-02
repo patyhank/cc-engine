@@ -43,7 +43,7 @@ func (m *Manager) EachTerminal(fn func(id model.ID, t ptyConn)) {
 
 // applyTermFont switches every open terminal to the current family list.
 func (g *gui) applyTermFont() {
-	f := terminal.Font{Family: fonts.TerminalFamilyList(), Size: termFontSize}
+	f := termFont(g.st)
 	g.svc.Sessions.EachTerminal(func(_ model.ID, t ptyConn) {
 		if fs, ok := t.(fontSetter); ok {
 			fs.SetFont(f)

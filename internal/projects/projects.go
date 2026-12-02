@@ -135,6 +135,12 @@ func (s *Store) Rename(id model.ID, name string) (model.Project, error) {
 	return s.mutate(id, func(p *model.Project) { p.Name = name })
 }
 
+// SetDefaults sets the project's default agent and model for new tabs (empty
+// values follow the global default).
+func (s *Store) SetDefaults(id model.ID, agent model.AgentID, mdl string) (model.Project, error) {
+	return s.mutate(id, func(p *model.Project) { p.DefaultAgent, p.DefaultModel = agent, mdl })
+}
+
 func (s *Store) Delete(id model.ID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
