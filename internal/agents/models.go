@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/patyhank/cc-engine/internal/fsshare"
 	"github.com/patyhank/cc-engine/pkg/model"
 )
 
@@ -118,7 +119,7 @@ func claudeSettingsModel(home, dir string) string {
 		paths = append(paths, filepath.Join(home, ".claude", "settings.json"))
 	}
 	for _, p := range paths {
-		b, err := os.ReadFile(p)
+		b, err := fsshare.ReadFile(p)
 		if err != nil {
 			continue
 		}
@@ -143,7 +144,7 @@ func codexConfigModel(home string) string {
 	if root == "" {
 		return ""
 	}
-	b, err := os.ReadFile(filepath.Join(root, "config.toml"))
+	b, err := fsshare.ReadFile(filepath.Join(root, "config.toml"))
 	if err != nil {
 		return ""
 	}

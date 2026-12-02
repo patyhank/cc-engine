@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/patyhank/cc-engine/internal/core"
+	"github.com/patyhank/cc-engine/internal/fsshare"
 	"github.com/patyhank/cc-engine/pkg/model"
 )
 
@@ -111,7 +112,7 @@ func readOpenCode(path string, now core.Clock) ([]keyed, error) {
 		return nil, err
 	}
 	if !st.IsDir() {
-		b, err := os.ReadFile(path)
+		b, err := fsshare.ReadFile(path)
 		if err != nil {
 			return nil, err
 		}
@@ -145,7 +146,7 @@ func readOpenCode(path string, now core.Clock) ([]keyed, error) {
 	var out []keyed
 	for _, n := range names {
 		var info ocInfo
-		b, err := os.ReadFile(filepath.Join(path, n))
+		b, err := fsshare.ReadFile(filepath.Join(path, n))
 		if err != nil || json.Unmarshal(b, &info) != nil {
 			continue
 		}
@@ -164,7 +165,7 @@ func readOpenCode(path string, now core.Clock) ([]keyed, error) {
 		var parts []ocPart
 		for _, pn := range pnames {
 			var p ocPart
-			if pb, err := os.ReadFile(filepath.Join(pdir, pn)); err == nil && json.Unmarshal(pb, &p) == nil {
+			if pb, err := fsshare.ReadFile(filepath.Join(pdir, pn)); err == nil && json.Unmarshal(pb, &p) == nil {
 				if p.ID == "" {
 					p.ID = strings.TrimSuffix(pn, ".json")
 				}

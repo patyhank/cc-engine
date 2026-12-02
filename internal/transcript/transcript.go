@@ -28,12 +28,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/patyhank/cc-engine/internal/core"
+	"github.com/patyhank/cc-engine/internal/fsshare"
 	"github.com/patyhank/cc-engine/pkg/model"
 )
 
@@ -250,7 +250,7 @@ func newLineParser(agent model.AgentID, now core.Clock) lineParser {
 
 // readLines consumes complete new lines of a JSONL file.
 func (s *Store) readLines(t *tail, agent model.AgentID, path string) ([]model.OutputItem, error) {
-	f, err := os.Open(path)
+	f, err := fsshare.Open(path)
 	if err != nil {
 		return nil, err
 	}

@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/patyhank/cc-engine/internal/fsshare"
 	"github.com/patyhank/cc-engine/internal/paths"
 	"github.com/patyhank/cc-engine/pkg/model"
 )
@@ -213,7 +214,7 @@ func AcquireAgy(session model.ID, relayExe string) (warning string, err error) {
 	if err != nil {
 		return "", err
 	}
-	data, rerr := os.ReadFile(cfg)
+	data, rerr := fsshare.ReadFile(cfg)
 	existed := rerr == nil
 	if rerr != nil && !os.IsNotExist(rerr) {
 		return "", rerr
@@ -302,7 +303,7 @@ func RecoverAgy() (warning string, err error) {
 // restoreLocked undoes the injection and deletes the journal (caller holds the lock).
 func restoreLocked(j *agyJournal) (string, error) {
 	defer os.Remove(agyJournalPath())
-	data, err := os.ReadFile(j.ConfigPath)
+	data, err := fsshare.ReadFile(j.ConfigPath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return "", nil
