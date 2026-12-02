@@ -473,15 +473,20 @@ func (e *Ext) HandlePanel(ctx context.Context, view, method string, args json.Ra
 			ds = kb.All()
 		}
 		e.mu.Lock()
-		rem := append([]Reminder(nil), e.recent...)
 		e.mu.Unlock()
-		return map[string]any{"defects": ds, "reminders": rem, "runs": e.Runs(), "settings": e.settings()}, nil
+		return map[string]any{"defects": ds, "reminders": e.visibleReminders(), "runs": e.Runs(), "settings": e.settings()}, nil
 	case "search":
 		var a struct {
 			Query string `json:"query"`
 		}
 		_ = json.Unmarshal(args, &a)
 		return e.Search(a.Query, 20), nil
+	case "remind.dismiss", "remind.task", "remind.send":
+		var a struct {
+			ID model.ID `json:"id"`
+		}
+		_ = json.Unmarshal(args, &a)
+		return e.remindAction(ctx, method, a.ID)
 	case "start":
 		var a struct {
 			Session model.ID `json:"session"`

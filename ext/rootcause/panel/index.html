@@ -39,7 +39,10 @@ body{font-size:13px;line-height:1.55}
 .chip.btn{cursor:pointer;border:1px solid transparent}.chip.btn:hover{background:var(--line2)}.chip.btn.on{border-color:var(--accent);color:var(--accent);background:#17303d}
 .chips{display:flex;flex-wrap:wrap;gap:4px 4px;align-items:center}
 .sec-h{margin:16px 2px 6px;font-size:11px;color:var(--dim);font-weight:600;letter-spacing:.04em;display:flex;gap:8px;align-items:center}.sec-h .grow{height:1px;background:var(--line);flex:1}
-.rem{padding:6px 10px;margin:0 0 6px;background:var(--surface);border:1px solid var(--line);border-radius:4px}.rem .t{overflow-wrap:anywhere;color:var(--muted)}
+.rem{padding:8px 10px;margin:0 0 6px;background:var(--surface);border:1px solid var(--line);border-radius:4px}
+.rem .rh{margin-bottom:4px}.rem .sess{color:var(--accent);max-width:60%}.rem .rq{margin:2px 0 4px;overflow-wrap:anywhere}
+.rem .rd .dim{flex:none;white-space:nowrap}.rem .rd{display:flex;gap:6px;align-items:center;margin:0 0 4px;min-width:0}.rem .dchip{flex:0 1 auto;min-width:0;max-width:100%}
+.rem .rf{margin:2px 0 4px}.rem .ra{margin-top:6px;gap:6px}
 .dl{display:flex;flex-direction:column;gap:2px}
 .drow{padding:8px 10px;background:var(--surface);border:1px solid var(--line);border-radius:4px;cursor:pointer}
 .drow:hover{background:var(--flyout)}
@@ -125,14 +128,18 @@ const MOCK_DEFECTS = [
  {id:"d-2",time:"2026-12-01T10:12:00+08:00",symptom:"併發登出時偶發 401",cause:"L1 直接原因：token 刷新沒有鎖，兩個請求同時刷新時後者拿到已失效的 refresh token。",whyNotCaught:"(1) 單元測試都是序列呼叫；(2) 沒有併發整合測試。",prevention:"L4：刷新改為 single-flight，加併發測試。",files:["src/auth/refresh.ts"],module:"src/auth",tags:["race","auth"],depth:3,fixKind:"root_fix"},
  {id:"d-1",time:"2026-11-28T09:00:00+08:00",symptom:"大檔上傳在 100MB 以上失敗",cause:"L1 直接原因：反向代理 body size 上限預設 100MB。",fixSummary:"調高上限並在前端先檢查大小。",module:"deploy",tags:["upload","config"],depth:1,fixKind:"symptom_patch"}];
 const mock = !window.mygo;
+const mockRem = [
+ {id:"rm-2",time:new Date(Date.now()-3*60000).toISOString(),session:"s-f19f9c0349c4",sessionTitle:"自動建造溫室",reason:"recurrence",defect:"d-3",question:"上次只修了表面嗎？",text:"**根因提醒**　 與缺陷知識庫中的舊案例相似：「自動建造溫室時：(1) 耕地鋤好後…」（根因：L1…）。上次只修了表面嗎？"},
+ {id:"rm-1",time:new Date(Date.now()-50*60000).toISOString(),session:"s-1",sessionTitle:"併發登出",reason:"surface_patch",question:"這次修改看起來像表面修補：吞掉例外 ×1。",text:"**根因提醒**　這次修改看起來像表面修補：吞掉例外 ×1。",findings:[{file:"src/auth/refresh.ts",why:"catch 後沒有重新拋出"}]}];
 const bridge = mock ? {
   call: async (n, m, a) => {
     if (m === "ui.focusSession") return {};
+    if (a && /^remind\./.test(a.method)) { const r=mockRem.find(x=>x.id===a.args.id); if(a.method==="remind.dismiss") r.dismissed=true; if(a.method==="remind.task") r.task="t-1"; if(a.method==="remind.send") r.sent=true; return {reminders:mockRem.filter(x=>!x.dismissed)}; }
     if (a && a.method === "state") return {runs:[
       {id:"rc-1",session:"s-1",title:"併發登出",symptom:"登出後偶爾 401，懷疑是 token 刷新的問題",status:"analyzing",started:new Date(Date.now()-95000).toISOString(),updated:new Date().toISOString(),activity:"Grep refreshToken",layers:[
         {level:"L0",text:"併發登出時偶發 401",evidence:["log: 401 at 12:00:03"]},{level:"L1",text:"token 刷新沒有鎖 [HYPOTHESIS]",hypothesis:true}]},
       {id:"rc-0",session:"s-2",title:"上傳",symptom:"大檔上傳失敗",status:"recorded",started:new Date(Date.now()-900000).toISOString(),updated:new Date(Date.now()-600000).toISOString(),ended:new Date(Date.now()-600000).toISOString(),depth:"L4 系統性預防",meetsDepth:true,layers:[{level:"L0",text:"大檔上傳失敗",evidence:["repro"]}]}],
-      reminders:[{time:new Date().toISOString(),session:"s-1",reason:"surface_patch",text:"**根因提醒**　這次修改看起來像表面修補：吞掉例外 ×1。"}],
+      reminders:mockRem.filter(r=>!r.dismissed),
       defects:MOCK_DEFECTS};
     return [];
   }, on: () => {}
@@ -183,13 +190,42 @@ $("runs").onclick = async e => {
 };
 function upsertRun(r){ const i = runs.findIndex(x => x.id === r.id); if (i>=0) runs[i]=r; else runs.push(r); renderRuns(); }
 setInterval(() => { document.querySelectorAll("#runs .card").forEach(c => { const r = runs.find(x => x.id===c.dataset.id); const el = c.querySelector(".el"); if (r && el && active(r)) el.textContent = elapsed(r); }); }, 1000);
+let reminders = [];
+const REASON = {recurrence:["復發","b-warn"], surface_patch:["表面修補","b-warn"]};
+function relTime(t){ const s=Math.max(0,(Date.now()-new Date(t).getTime())/1000); if(s<45) return "剛剛"; if(s<3600) return Math.round(s/60)+" 分鐘前"; if(s<86400) return Math.round(s/3600)+" 小時前"; return Math.round(s/86400)+" 天前"; }
+function remQuestion(r){ if (r.question) return r.question; const t=(r.text||"").replace(/\*\*/g,"").replace(/^根因提醒\s*/,""); const m=t.match(/([^。]*？)\s*$/); return m?m[1]:t.replace(/「[^」]*」（根因[^）]*）/,"").trim(); }
 function renderReminders(list){
-  $("reminders").previousElementSibling.style.display=list.length?"":"none";
-  $("reminders").innerHTML = list.length ? list.slice().reverse().map(r =>
-    '<div class="rem"><div class="row"><span class="warn">'+esc(r.reason)+'</span><span class="dim mono grow">'+esc(r.session)+'</span><span class="dim">'+new Date(r.time).toLocaleTimeString()+'</span></div>'+
-    '<div class="t">'+esc(r.text.replace(/\*\*/g,""))+'</div>'+(r.findings||[]).map(f=>'<div class="muted small">'+(f.file?fileChip(f.file)+' ':'')+esc(f.why)+'</div>').join("")+'</div>').join("")
-    : '<div class="dim small" style="margin:12px 2px 0">目前沒有提醒</div>';
+  if (list) reminders = list;
+  $("reminders").previousElementSibling.style.display=reminders.length?"":"none";
+  $("reminders").innerHTML = reminders.length ? reminders.slice().reverse().map(r => {
+    const [lb, cls] = REASON[r.reason] || [r.reason, "b-warn"], d = r.defect && defects.find(x=>x.id===r.defect);
+    return '<div class="rem" data-id="'+esc(r.id)+'"><div class="row rh"><span class="chip '+cls+'">'+esc(lb)+'</span>'+
+      '<span class="chip btn sess" data-rsess="'+esc(r.session)+'" title="跳到工作階段 '+esc(r.session)+'">'+esc(r.sessionTitle||r.session)+' ↗</span>'+
+      '<span class="grow"></span><span class="dim small" title="'+esc(new Date(r.time).toLocaleString())+'">'+relTime(r.time)+'</span></div>'+
+      '<div class="rq">'+esc(remQuestion(r))+'</div>'+
+      (d ? '<div class="rd"><span class="dim small">舊案</span><span class="chip file dchip" data-ropen="'+esc(d.id)+'" title="'+esc(d.symptom.slice(0,200))+'">'+esc(headline(d.symptom)||d.symptom)+'</span></div>' : "")+
+      ((r.findings||[]).length ? '<div class="rf">'+r.findings.map(f=>'<div class="muted small">'+(f.file?fileChip(f.file)+' ':'')+esc(f.why)+'</div>').join("")+'</div>' : "")+
+      '<div class="row ra"><button class="sm primary" data-ra="task" title="建立委派任務（交接卡可改 agent / 模型，確認後才啟動）">開新 session 處理</button>'+
+      '<button class="sm" data-ra="send" title="把精簡提示送進原本的 session">送回原 session</button>'+
+      (d ? '<button class="sm" data-ra="open">查看舊案</button>' : "")+
+      '<span class="grow"></span><button class="sm" data-ra="dismiss">忽略</button></div>'+
+      ((r.task||r.sent) ? '<div class="small ok" style="margin-top:4px">'+(r.task?'已提議任務（見交接卡）':'')+(r.task&&r.sent?'　':'')+(r.sent?'已送回原 session':'')+'</div>' : "")+'</div>';
+  }).join("") : '<div class="dim small" style="margin:12px 2px 0">目前沒有提醒</div>';
 }
+$("reminders").addEventListener("click", async e => {
+  const s = e.target.closest("[data-rsess]"); if (s) return bridge.call("cce.Call", "ui.focusSession", {id: s.dataset.rsess}).catch(()=>{});
+  const c = e.target.closest("[data-ropen]"); if (c) { closeDetail.y=scrollY; return showDetail(c.dataset.ropen); }
+  const b = e.target.closest("button[data-ra]"); if (!b) return;
+  const card = b.closest(".rem"), r = reminders.find(x => x.id === card.dataset.id); if (!r) return;
+  const a = b.dataset.ra;
+  if (a === "open") { closeDetail.y=scrollY; return showDetail(r.defect); }
+  b.disabled = true;
+  try {
+    const res = await call("remind."+a, {id: r.id});
+    if (res && res.reminders) renderReminders(res.reminders);
+    toast(a==="task" ? "已建立交接卡，請在任務面板確認" : a==="send" ? "已送回原 session" : "已忽略");
+  } catch (err) { b.disabled = false; toast(String((err && err.message) || err)); }
+});
 
 /* ---------- defect KB: list / detail / dashboard ---------- */
 let defects = [], flt = {q:"", layer:"", tag:""}, ranked = null, detailId = "", openNodes = new Set(), dashOpen = false;
@@ -338,7 +374,7 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("keydown", e => { if(e.key==="Escape"&&detailId) closeDetail(); if((e.key==="Enter"||e.key===" ")&&e.target.matches("[data-open],.node-h")){ e.preventDefault(); e.target.click(); } });
 
-async function refresh(){ const s = await call("state", {}); runs = s.runs||[]; renderRuns(); renderReminders(s.reminders||[]); renderDefects(s.defects||[]); }
+async function refresh(){ const s = await call("state", {}); runs = s.runs||[]; renderRuns(); renderDefects(s.defects||[]); renderReminders(s.reminders||[]); }
 $("go").onclick = async () => { const q=$("q").value.trim(); if(!q){ ranked=null; return renderDefects(); } const hits=await call("search",{query:q}); ranked=(hits||[]).map(x=>x.defect||x); flt.q=""; renderDefects(); };
 $("q").oninput = () => { ranked=null; flt.q=$("q").value.trim(); renderDefects(); };
 $("q").onkeydown = e => { if(e.key==="Enter") $("go").click(); };
