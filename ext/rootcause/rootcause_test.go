@@ -439,3 +439,13 @@ func TestPanelScopeFilter(t *testing.T) {
 		t.Fatal("underDir")
 	}
 }
+
+func TestRecurrenceNeedsRealOverlap(t *testing.T) {
+	old := Defect{Symptom: "一般建築蓋瓜機:耕地耕好後、放水前就變回泥土,種子種不下去,機器人一直回頭重耕", Cause: "耕地旁沒有水源時會退化成泥土"}
+	if similarSymptom("網頁GUI email驗證碼收信 機器人一直收不到信，幫我修", old) {
+		t.Fatal("unrelated prompt matched an old defect")
+	}
+	if !similarSymptom("蓋瓜機時耕地放水前又變回泥土，種子種不下去", old) {
+		t.Fatal("same symptom should match")
+	}
+}

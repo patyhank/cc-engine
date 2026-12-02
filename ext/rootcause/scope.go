@@ -44,6 +44,45 @@ func underDir(file, dir string) bool {
 	return f == d || strings.HasPrefix(f, strings.TrimSuffix(d, string(filepath.Separator))+string(filepath.Separator))
 }
 
+// similarSymptom guards recurrence reminders against BM25 matches made of
+// common single CJK characters: the prompt must share enough multi-character
+// terms (CJK bigrams, whole words) with the old defect's symptom and cause.
+func similarSymptom(prompt string, d Defect) bool {
+	terms := func(s string) map[string]bool {
+		m := map[string]bool{}
+		for _, t := range Tokenize(s) {
+			if len([]rune(t)) > 1 {
+				m[t] = true
+			}
+		}
+		return m
+	}
+	q := terms(prompt)
+	old := terms(d.Symptom + " " + d.Cause)
+	if len(q) == 0 || len(old) == 0 {
+		return false
+	}
+	shared := 0
+	for t := range q {
+		if old[t] {
+			shared++
+		}
+	}
+	sym := terms(d.Symptom)
+	need := (len(sym) + 3) / 4 // a quarter of the old symptom's terms
+	if need < 3 {
+		need = 3
+	}
+	return shared >= need
+}
+
+// projectSearch searches the knowledge base within the caller's project only.
+// With no known project it searches everything (agent search tool), callers
+// that must not mix projects check projectOf themselves.
+func (e *Ext) projectSearch(caller model.ID, query string, limit int) []Hit {
+	return e.filterHits(scopeFilter{Project: e.projectOf("", caller, nil)}, e.Search(query, limit))
+}
+
 // scopeFilter is the panel's "目前專案 / 全部專案" choice. An empty project
 // (or scope "all") shows everything; otherwise only items of that project.
 type scopeFilter struct {
