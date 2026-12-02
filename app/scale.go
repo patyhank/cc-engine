@@ -112,6 +112,11 @@ func (g *gui) applyScale() {
 			g.zoomView(v, id)
 		}
 	}
+	for id, v := range g.cardViews {
+		if v != nil {
+			g.zoomView(v, id)
+		}
+	}
 	if g.panel != nil {
 		g.panel.Page().SetZoomFactor(float64(uiZoom))
 	}

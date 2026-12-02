@@ -41,6 +41,9 @@ type Bindings struct {
 	// Zoom is set by the GUI for ui.zoom {dir}: +1, -1 or 0 (reset), forwarded by
 	// pages that got a zoom chord (WebViews swallow the keys).
 	Zoom func(dir int)
+	// CardsSize is set by the GUI for ui.cardsSize {session,width,height}: the content size (CSS px)
+	// of the floating cards page over a native terminal; height 0 means nothing to show.
+	CardsSize func(id model.ID, width, height int)
 
 	once  sync.Once
 	table map[string]func(ctx context.Context, raw json.RawMessage) (any, error)
@@ -329,6 +332,19 @@ func (b *Bindings) build() {
 		}
 		if b.Zoom != nil {
 			b.Zoom(a.Dir)
+		}
+		return map[string]bool{"ok": true}, nil
+	}
+	t["ui.cardsSize"] = func(_ context.Context, raw json.RawMessage) (any, error) {
+		var a struct {
+			Session       model.ID `json:"session"`
+			Width, Height int
+		}
+		if err := json.Unmarshal(raw, &a); err != nil {
+			return nil, err
+		}
+		if b.CardsSize != nil {
+			b.CardsSize(a.Session, a.Width, a.Height)
 		}
 		return map[string]bool{"ok": true}, nil
 	}
