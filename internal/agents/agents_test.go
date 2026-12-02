@@ -23,6 +23,9 @@ const relay = "/opt/cce/cc-engine"
 func newTestService(t *testing.T, run Runner) *Service {
 	t.Helper()
 	t.Setenv("CCE_HOME", t.TempDir())
+	home := t.TempDir() // agy's mcp_config.json lives under HOME: never touch the real one
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("HOME", home)
 	return New(Options{
 		LookPath: func(f string) (string, error) { return "/bin/" + f, nil },
 		Run:      run,

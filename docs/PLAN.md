@@ -418,9 +418,11 @@ Canvas 的「根因」分頁：
 | Claude Code | --mcp-config <tmp.json>（可加 --strict-mcp-config） | --settings <tmp.json> | --plugin-dir <cce plugin> | 已確認 |
 | Codex | -c mcp_servers.cc-engine.* | 待確認能不能用 -c 覆寫 | 待確認 | 部分 |
 | OpenCode | OPENCODE_CONFIG_CONTENT | 同一份設定裡的 plugin | 同左 | 已確認 env 存在 |
-| Antigravity | --settings（只限這個 session，不存檔）| 同左 | 待確認 | 部分 |
+| Antigravity | 啟動時備份並合併寫入、關閉時還原（使用者同意的例外）：只在 ~/.gemini/config/mcp_config.json 加一筆 cc-engine，多 session 共用並計數，最後一個關閉才移除，崩潰時由啟動復原 | 不注入（agy 只有 plugin hooks；退路是輸出靜默判斷 idle） | 待確認 | 已實作（例外） |
 | Grok Build | 沒有 session 層級的參數 → 隔離的 GROK_HOME 覆蓋層（auth 用連結，不複製） | 同左 | 同左 | 待驗證 |
 
+- **唯一例外：Antigravity（agy）**。agy 的 --settings 不接受 MCP／hooks 欄位，也沒有 session 層級機制，使用者已同意此例外：session 開啟時備份 ~/.gemini/config/mcp_config.json（完整備份在 ~/.cce/backup/agy/<時間>/），只合併加入 cc-engine 一筆，關閉時只移除自己那筆（使用者期間的其他修改保留）；日誌在 ~/.cce/run/agy-overlay.json，GUI 啟動時若沒有存活 session 就復原。細節見 internal/agents/agy.md。
+- Settings > Agents 面板的 agy 列要標示「MCP 以暫時修改設定檔方式提供（關閉時還原）」，且不顯示 hooks 已安裝；若還原出現警告（設定檔被改動而無法判斷），要通知使用者並指出備份位置。
 - 臨時檔放在 ~/.cce/run/<session>/，session 結束就刪除。
 - **全域安裝是選用功能，預設關閉**：只有使用者想讓 cc-engine 以外的 agent 也用 MCP 時才開。開啟時寫入前先預覽 diff、先備份，並可以還原。
 - skills 同步也改成：預設只透過注入載入，不寫入各家的 skills 目錄。
