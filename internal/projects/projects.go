@@ -5,6 +5,7 @@ package projects
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,7 +16,24 @@ import (
 	"github.com/patyhank/cc-engine/pkg/model"
 )
 
-var ErrNotFound = errors.New("projects: not found")
+var (
+	ErrNotFound  = errors.New("projects: not found")
+	ErrEmptyName = errors.New("projects: name is empty")
+	ErrNameTaken = errors.New("projects: name already used by another project")
+)
+
+// cleanName trims a project name and collapses inner whitespace runs.
+func cleanName(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// nameTaken reports whether another project already uses name (case-insensitive).
+func (s *Store) nameTaken(name string, except model.ID) bool {
+	for _, p := range s.list {
+		if p.ID != except && strings.EqualFold(p.Name, name) {
+			return true
+		}
+	}
+	return false
+}
 
 type Store struct {
 	mu   sync.Mutex
@@ -84,12 +102,21 @@ func (s *Store) Get(id model.ID) (model.Project, bool) {
 func (s *Store) Create(name string, folders ...string) (model.Project, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	p := model.Project{ID: model.NewID("p"), Name: name, Created: time.Now()}
+	now := time.Now()
+	p := model.Project{ID: model.NewID("p"), Name: cleanName(name), Created: now, LastOpened: now}
 	for _, f := range folders {
 		p.Folders = append(p.Folders, folder(f))
 	}
 	if p.Name == "" && len(p.Folders) > 0 {
 		p.Name = p.Folders[0].Name
+	}
+	if p.Name == "" {
+		p.Name = "Project"
+	}
+	// Creating never fails on a clashing name: "api" becomes "api (2)".
+	base := p.Name
+	for n := 2; s.nameTaken(p.Name, ""); n++ {
+		p.Name = fmt.Sprintf("%s (%d)", base, n)
 	}
 	s.list = append(s.list, p)
 	return p, s.save()
@@ -131,8 +158,25 @@ func (s *Store) RemoveFolder(id model.ID, path string) (model.Project, error) {
 	})
 }
 
+// Rename sets the project's name: trimmed, not empty, and not used by another
+// project (case-insensitive).
 func (s *Store) Rename(id model.ID, name string) (model.Project, error) {
+	name = cleanName(name)
+	if name == "" {
+		return model.Project{}, ErrEmptyName
+	}
+	s.mu.Lock()
+	taken := s.nameTaken(name, id)
+	s.mu.Unlock()
+	if taken {
+		return model.Project{}, ErrNameTaken
+	}
 	return s.mutate(id, func(p *model.Project) { p.Name = name })
+}
+
+// Touch records that the project was just opened (LastOpened = now).
+func (s *Store) Touch(id model.ID) (model.Project, error) {
+	return s.mutate(id, func(p *model.Project) { p.LastOpened = time.Now() })
 }
 
 // SetDefaults sets the project's default agent and model for new tabs (empty

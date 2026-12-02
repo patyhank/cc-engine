@@ -94,7 +94,7 @@ type gui struct {
 	panelOpen     bool
 
 	dlg       newSessionDialog
-	pdlg      projectSettings
+	pj        projectsUI // project settings, preferences, rename, new project, browser
 	st        uiState
 	typed     map[model.ID]bool // sessions that got keyboard input (guarded by mu)
 	bar       ctxBar
@@ -385,12 +385,14 @@ func (g *gui) rememberProject() {
 	if g.activeProject != "" && g.st.LastProject != g.activeProject {
 		g.st.LastProject = g.activeProject
 		g.st.save()
+		g.touchProject(g.activeProject)
 	}
 }
 
 func (g *gui) switchProject(id model.ID) {
 	g.activeProject = id
 	g.rememberProject()
+	g.touchProject(id)
 	for _, s := range g.svc.Sessions.List() {
 		if s.Project == id {
 			g.activeSession = s.ID
@@ -458,6 +460,8 @@ func (g *gui) hotkey(mods ui.Modifiers, key ui.Key) bool {
 		g.toggleTranscript()
 	case mods == ui.Ctrl|ui.Shift && key == ui.KeyT:
 		g.launch(tabSpec{})
+	case mods == ui.Ctrl|ui.Shift && key == ui.KeyE:
+		g.openBrowser()
 	case mods == ui.Ctrl && key == ui.KeyTab:
 		g.cycle(1)
 	case mods == ui.Ctrl|ui.Shift && key == ui.KeyTab:
@@ -566,13 +570,8 @@ func (g *gui) openFolder(path string) {
 		}
 		return
 	}
-	p, err := g.svc.Projects.Create(filepath.Base(path), path)
-	if err != nil {
-		g.toast = "無法建立專案: " + err.Error()
-		return
-	}
-	g.switchProject(p.ID)
-	g.respawnIn(cur, tabSpec{project: p.ID})
+	// A new project: the name defaults to the folder name, but can be typed.
+	g.openNewProject(filepath.Base(path), []string{path}, cur)
 }
 
 // respawnIn opens the default agent in a project, replacing the given tab
@@ -661,7 +660,11 @@ func (g *gui) paletteItems() []command.Item {
 		{ID: "session.new", Title: "新增分頁 (預設 Agent)", Detail: "在目前專案的第一個資料夾", Shortcut: command.Shortcut{Mods: ui.Ctrl | ui.Shift, Key: ui.KeyT}},
 		{ID: "session.advanced", Title: "進階新增分頁…", Detail: "資料夾、模型、任務名稱、初始提示、隔離 worktree"},
 		{ID: "folder.open", Title: "開啟資料夾…", Detail: "加入既有專案或建立新專案"},
-		{ID: "project.settings", Title: "專案設定…", Detail: "預設 Agent 與模型"},
+		{ID: "project.browse", Title: "切換專案…", Detail: "瀏覽、搜尋、開啟、重新命名或刪除已儲存的專案", Keywords: "project browse open recent 專案", Shortcut: command.Shortcut{Mods: ui.Ctrl | ui.Shift, Key: ui.KeyE}},
+		{ID: "project.new", Title: "新增專案…", Detail: "命名並選擇資料夾", Keywords: "project create"},
+		{ID: "project.rename", Title: "重新命名專案…", Detail: "目前專案", Disabled: g.activeProject == "", Keywords: "project rename"},
+		{ID: "project.settings", Title: "專案設定…", Detail: "名稱、資料夾、預設 Agent 與模型"},
+		{ID: "app.prefs", Title: "偏好設定…", Detail: "全域預設 Agent、介面縮放、字級", Keywords: "preferences settings scale font"},
 		{ID: "terminal.max", Title: "最大化 / 還原終端機", Shortcut: command.Shortcut{Mods: ui.Ctrl | ui.Shift, Key: ui.KeyUp}},
 		{ID: "view.transcript", Title: "結構化檢視 (逐字稿)", Detail: "在終端機上方顯示 / 隱藏整理過的對話", Shortcut: command.Shortcut{Mods: ui.Ctrl | ui.Shift, Key: ui.KeyO}},
 		{ID: "panel.toggle", Title: "顯示 / 隱藏右側面板"},
@@ -703,6 +706,14 @@ func (g *gui) runCommand(id string) {
 		g.openNewSession("", "")
 	case id == "project.settings":
 		g.openProjectSettings()
+	case id == "project.browse":
+		g.openBrowser()
+	case id == "project.new":
+		g.openNewProject("", nil, "")
+	case id == "project.rename":
+		g.openRename(g.activeProject)
+	case id == "app.prefs":
+		g.openPrefs()
 	case id == "folder.open":
 		g.pickFolder("開啟資料夾", g.openFolder)
 	case id == "terminal.max":
@@ -1009,6 +1020,9 @@ func (g *gui) view(c *ui.Context) {
 	if c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyT) {
 		g.launch(tabSpec{})
 	}
+	if c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyE) {
+		g.openBrowser()
+	}
 	ui.Column(c).Fill().Background(colChrome).Children(func() {
 		g.titleBar(c, snap)
 		ui.Row(c).Grow(1).MinHeight(0).Children(func() {
@@ -1018,6 +1032,10 @@ func (g *gui) view(c *ui.Context) {
 	})
 	g.newSessionModal(c)
 	g.projectSettingsModal(c)
+	g.prefsModal(c)
+	g.renameModal(c)
+	g.newProjectModal(c)
+	g.browserModal(c)
 	if id, ok := command.Palette(c, &g.pal, g.paletteItems()); ok {
 		g.runCommand(id)
 	}
@@ -1173,8 +1191,10 @@ func (g *gui) dropdown(c *ui.Context, snap snapshot, closeFlag *bool) {
 			g.menuItem(c, "m-add", "folder", "加入資料夾到「"+snap.project.Name+"」…", "", func() {
 				g.pickFolder("加入資料夾", func(p string) { g.addFolder(pid, p) })
 			}, closeFlag)
-			g.menuItem(c, "m-set", "settings", "專案設定…", "", g.openProjectSettings, closeFlag)
+			g.menuItem(c, "m-set", "pencil", "專案設定…", "", g.openProjectSettings, closeFlag)
 		}
+		g.menuItem(c, "m-browse", "folder", "專案…", "Ctrl+Shift+E", g.openBrowser, closeFlag)
+		g.menuItem(c, "m-prefs", "settings", "偏好設定…", "", g.openPrefs, closeFlag)
 		ui.Divider(c)
 		for _, p := range snap.projects {
 			ico := ""
@@ -1206,6 +1226,24 @@ func (g *gui) projectChip(c *ui.Context, p model.Project, active bool) {
 	if chip.Clicked() {
 		g.switchProject(p.ID)
 	}
+	if chip.DoubleClicked() {
+		g.openRename(p.ID)
+	}
+	chip.ContextMenu(func(m *ui.Menu) {
+		if m.Item("重新命名").Chosen() {
+			g.openRename(p.ID)
+		}
+		if m.Item("專案設定…").Chosen() {
+			g.editProject(p.ID)
+		}
+		if m.Item("加入資料夾…").Chosen() {
+			g.pickFolder("加入資料夾", func(path string) { g.addFolder(p.ID, path) })
+		}
+		m.Separator()
+		if m.Item("專案…").Chosen() {
+			g.openBrowser()
+		}
+	})
 }
 
 func chipTooltip(p model.Project) string {
@@ -1822,135 +1860,6 @@ func (g *gui) newSessionModal(c *ui.Context) {
 				create := ui.PrimaryButton(c, "建立").Disabled(d.busy)
 				if create.Clicked() {
 					g.createSession()
-				}
-			})
-		})
-	})
-}
-
-// ---------------------------------------------------------------- project settings
-
-// projectSettings is the project settings dialog: default agent and model of
-// the project, and the global default agent.
-type projectSettings struct {
-	open                   bool
-	id                     model.ID
-	agent                  string // "" label = follow global
-	model                  string
-	global                 string
-	uiPct, termPct, outPct string
-}
-
-const followGlobalLabel = "跟隨全域設定"
-
-func (g *gui) openProjectSettings() {
-	p, ok := g.svc.Projects.Get(g.activeProject)
-	if !ok {
-		g.toast = "請先選擇專案"
-		return
-	}
-	g.pdlg = projectSettings{open: true, id: p.ID, agent: followGlobalLabel, model: defaultModelLabel}
-	if p.DefaultAgent != "" {
-		g.pdlg.agent = agentNames[p.DefaultAgent]
-	}
-	if p.DefaultModel != "" {
-		g.pdlg.model = p.DefaultModel
-	}
-	g.pdlg.global = agentNames[resolveAgent(model.Project{}, g.st.DefaultAgent, g.agents)]
-	g.pdlg.uiPct, g.pdlg.termPct, g.pdlg.outPct = pctLabel(g.st.UIScale), pctLabel(g.st.TermScale), pctLabel(g.st.OutScale)
-	g.invalidate()
-}
-
-// projectDefaulter is implemented by the real projects store.
-type projectDefaulter interface {
-	SetDefaults(id model.ID, agent model.AgentID, mdl string) (model.Project, error)
-}
-
-func (g *gui) saveProjectSettings() {
-	d := &g.pdlg
-	for _, a := range model.AllAgents {
-		if agentNames[a] == d.global {
-			g.st.DefaultAgent = a
-		}
-	}
-	g.st.UIScale, g.st.TermScale, g.st.OutScale = parsePct(d.uiPct), parsePct(d.termPct), parsePct(d.outPct)
-	g.st.save()
-	g.applyScale()
-	var agent model.AgentID
-	for _, a := range model.AllAgents {
-		if agentNames[a] == d.agent {
-			agent = a
-		}
-	}
-	mdl := ""
-	if agent != "" {
-		mdl = choiceID(g.modelChoices(agent, "", "", ""), d.model)
-	}
-	if pd, ok := g.svc.Projects.(projectDefaulter); ok {
-		if _, err := pd.SetDefaults(d.id, agent, mdl); err != nil {
-			g.toast = "無法儲存專案設定: " + err.Error()
-			return
-		}
-	}
-	d.open = false
-	g.toast = "已儲存專案設定"
-}
-
-func (g *gui) projectSettingsModal(c *ui.Context) {
-	d := &g.pdlg
-	ui.Modal(c, &d.open, func() {
-		p, _ := g.svc.Projects.Get(d.id)
-		alabels := []string{followGlobalLabel}
-		var glabels []string
-		for _, a := range installedAgents(g.agents) {
-			alabels = append(alabels, agentNames[a])
-			glabels = append(glabels, agentNames[a])
-		}
-		if len(glabels) == 0 {
-			glabels = []string{agentNames[model.AgentClaude]}
-		}
-		if !contains(glabels, d.global) {
-			d.global = glabels[0]
-		}
-		if !contains(alabels, d.agent) {
-			alabels = append(alabels, d.agent)
-		}
-		mchoices := []modelChoice{{"", defaultModelLabel}}
-		for _, a := range model.AllAgents {
-			if agentNames[a] == d.agent {
-				mchoices = g.modelChoices(a, "", "", p.DefaultModel)
-			}
-		}
-		mlabels := choiceLabels(mchoices)
-		d.model = choiceLabel(mchoices, d.model)
-		ui.Column(c).Padding(16).Gap(10).Width(z(440)).MaxWidthPercent(94).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				icon(c, "settings", 18, colAccent)
-				ui.Text(c, "設定: "+p.Name).FontSize(z(18)).Bold()
-			})
-			field := func(label string, body func()) {
-				ui.Row(c.Key(label)).Gap(10).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, label).Width(z(96)).TextColor(colMuted)
-					body()
-				})
-			}
-			field("預設 Agent", func() { ui.Select(c, &d.agent, alabels).Grow(1) })
-			field("預設模型", func() { ui.Select(c, &d.model, mlabels).Grow(1).Disabled(d.agent == followGlobalLabel) })
-			ui.Divider(c)
-			field("全域預設 Agent", func() { ui.Select(c, &d.global, glabels).Grow(1) })
-			ui.Text(c, "新分頁 (+ 與 Ctrl+Shift+T) 會用專案的預設 Agent,沒有設定時用全域預設。").TextColor(colDim).FontSize(z(12))
-			ui.Divider(c)
-			pl := pctLabels()
-			field("介面縮放", func() { ui.Select(c, &d.uiPct, pl).Grow(1) })
-			field("終端機字級", func() { ui.Select(c, &d.termPct, pl).Grow(1) })
-			field("輸出文字", func() { ui.Select(c, &d.outPct, pl).Grow(1) })
-			ui.Text(c, "介面縮放: Ctrl+= / Ctrl+- / Ctrl+0 (任何焦點都有效,含終端機與面板)。").TextColor(colDim).FontSize(z(12))
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, "取消").Clicked() {
-					d.open = false
-				}
-				if ui.PrimaryButton(c, "儲存").Clicked() {
-					g.saveProjectSettings()
 				}
 			})
 		})

@@ -67,6 +67,9 @@ type Project struct {
 	// new tabs of this project (empty: follow the global setting).
 	DefaultAgent AgentID `json:"defaultAgent,omitempty"`
 	DefaultModel string  `json:"defaultModel,omitempty"`
+	// LastOpened is when the project was last switched to or opened (the
+	// project browser sorts by it); zero for projects saved before it existed.
+	LastOpened time.Time `json:"lastOpened,omitempty"`
 }
 
 // Folder is one directory of a project; usually a git repo root.
