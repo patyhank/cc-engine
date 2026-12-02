@@ -66,6 +66,15 @@ type Reminder struct {
 	Reason   string    `json:"reason"`
 	Text     string    `json:"text"`
 	Findings []Finding `json:"findings,omitempty"`
+	// Added for the actionable reminder cards (all optional: older reminders.json has none).
+	ID        model.ID `json:"id,omitempty"`
+	Defect    model.ID `json:"defect,omitempty"`   // linked knowledge-base record
+	Question  string   `json:"question,omitempty"` // the short question shown on the card
+	Dismissed bool     `json:"dismissed,omitempty"`
+	Task      model.ID `json:"task,omitempty"` // delegated task proposed from this reminder
+	Sent      bool     `json:"sent,omitempty"` // a prompt was injected back into the session
+	// SessionTitle is filled in when the panel asks for state; it is never stored.
+	SessionTitle string `json:"sessionTitle,omitempty"`
 }
 
 type fileChange struct {
@@ -93,6 +102,7 @@ type Ext struct {
 	set      Settings
 	sessions map[model.ID]*sessState
 	recent   []Reminder
+	remLoad  bool
 	now      func() time.Time
 
 	runs       []*Run // live and finished analyses (runs.json)
@@ -137,6 +147,7 @@ func (e *Ext) Activate(ctx context.Context, h extapi.Host) error {
 	e.kb = OpenKB(h.Storage())
 	e.loadSettings()
 	e.loadRunsLocked()
+	e.loadRemindersLocked()
 	return nil
 }
 
@@ -249,7 +260,7 @@ func (e *Ext) OnHook(ctx context.Context, h extapi.Host, ev model.HookEvent, ses
 			return
 		}
 		if d := Detect(all, set.SurfaceThreshold); d.Surface {
-			e.remind(h, session, "surface_patch", d, "")
+			e.remind(h, session, "surface_patch", d, "", "")
 		}
 	case "Stop":
 		e.onStop(ctx, h, ev, session, set)
@@ -286,7 +297,7 @@ func (e *Ext) onStop(ctx context.Context, h extapi.Host, ev model.HookEvent, ses
 		return
 	}
 	d := Detect(all, set.SurfaceThreshold)
-	extra := ""
+	extra, defID := "", model.ID("")
 	if debugging && repeated != "" {
 		extra = "同一個檔案（" + repeated + "）短時間內第二次修改，上一次可能只修到表面。"
 	}
@@ -294,14 +305,15 @@ func (e *Ext) onStop(ctx context.Context, h extapi.Host, ev model.HookEvent, ses
 	if debugging && e.kb != nil {
 		if hits := e.kb.Search(prompt+" "+ev.Message, 1); len(hits) > 0 && hits[0].Matched >= 3 && hits[0].Score >= 4 {
 			dd := hits[0].Defect
+			defID = dd.ID
 			extra += fmt.Sprintf(" 與缺陷知識庫中的舊案例相似：「%s」（根因：%s）。上次只修了表面嗎？", clip(dd.Symptom, 60), clip(dd.Cause, 60))
 		}
 	}
 	switch {
 	case d.Surface:
-		e.remind(h, session, "surface_patch", d, extra)
+		e.remind(h, session, "surface_patch", d, extra, defID)
 	case extra != "":
-		e.remind(h, session, "recurrence", d, extra)
+		e.remind(h, session, "recurrence", d, extra, defID)
 	}
 	if set.Enforce && (d.Surface || extra != "") {
 		if blocked, reason := e.nudge(session, set); blocked {
@@ -345,7 +357,7 @@ func (e *Ext) nudge(session model.ID, set Settings) (bool, string) {
 	return true, "這次修改看起來像表面修補。請說明「為什麼這不是在掩蓋症狀」，並用 rootcause_analyze 追到 L" + fmt.Sprint(set.MinDepth) + "。"
 }
 
-func (e *Ext) remind(h extapi.Host, session model.ID, reason string, d Detection, extra string) {
+func (e *Ext) remind(h extapi.Host, session model.ID, reason string, d Detection, extra string, defect model.ID) {
 	sig := reason + "\n" + d.signature() + "\n" + extra
 	e.mu.Lock()
 	s := e.state(session)
@@ -370,13 +382,13 @@ func (e *Ext) remind(h extapi.Host, session model.ID, reason string, d Detection
 		ID: model.NewID("o"), Session: session, Kind: model.OutNotice, Time: e.now(),
 		Text: text, Source: ExtID, Data: data,
 	})
-	e.mu.Lock()
-	e.recent = append(e.recent, Reminder{Time: e.now(), Session: session, Reason: reason, Text: text, Findings: d.Findings})
-	if len(e.recent) > 50 {
-		e.recent = e.recent[len(e.recent)-50:]
+	question := "上次只修了表面嗎？"
+	if reason == "surface_patch" {
+		question = "這次修改看起來像表面修補：" + d.Summary() + "。"
 	}
-	e.mu.Unlock()
-	_ = h.UI().Post(PanelID, map[string]any{"type": "reminder", "reminder": e.recent[len(e.recent)-1]})
+	rem := e.addReminder(Reminder{Time: e.now(), Session: session, Reason: reason, Text: text, Findings: d.Findings,
+		Defect: defect, Question: question})
+	_ = h.UI().Post(PanelID, map[string]any{"type": "reminder", "reminder": rem})
 }
 
 func skipped(patterns []string, path string) bool {
