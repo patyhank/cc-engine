@@ -993,7 +993,7 @@ func (g *gui) titleBar(c *ui.Context, snap snapshot) {
 		}
 		arrow := g.iconBtn(c, "new-menu", "chevron-down", "選擇 Agent", colMuted)
 		if arrow.Clicked() {
-			g.splitOpen = !g.splitOpen
+			g.toggleMenu(&g.splitOpen)
 		}
 		ui.Popover(c, arrow, &g.splitOpen, func() { g.agentMenu(c, snap) })
 		// The free space drags the window.
@@ -1003,9 +1003,9 @@ func (g *gui) titleBar(c *ui.Context, snap snapshot) {
 		}
 		menu := g.iconBtn(c, "menu", "ellipsis", "選單", colMuted)
 		if menu.Clicked() {
-			g.menuOpen = !g.menuOpen
+			g.toggleMenu(&g.menuOpen)
 		}
-		ui.Popover(c, menu, &g.menuOpen, func() { g.dropdown(c, snap) })
+		ui.Popover(c, menu, &g.menuOpen, func() { g.dropdown(c, snap, &g.menuOpen) })
 	})
 }
 
@@ -1023,9 +1023,9 @@ func (g *gui) logo(c *ui.Context, snap snapshot) {
 	})
 	e.Tooltip("CC Engine " + Version)
 	if e.Clicked() {
-		g.logoOpen = !g.logoOpen
+		g.toggleMenu(&g.logoOpen)
 	}
-	ui.Popover(c, e, &g.logoOpen, func() { g.dropdown(c, snap) })
+	ui.Popover(c, e, &g.logoOpen, func() { g.dropdown(c, snap, &g.logoOpen) })
 }
 
 func (g *gui) iconBtn(c *ui.Context, key any, name, tip string, fg ui.Color) ui.Element {
@@ -1086,25 +1086,34 @@ func (g *gui) agentMenu(c *ui.Context, snap snapshot) {
 	})
 }
 
-func (g *gui) dropdown(c *ui.Context, snap snapshot) {
-	if g.logoOpen {
-		g.menuOpen = true // items close menuOpen; mirror it below
+// toggleMenu flips one title-bar menu and closes the others.
+func (g *gui) toggleMenu(target *bool) {
+	toggleExclusive(target, &g.splitOpen, &g.logoOpen, &g.menuOpen)
+}
+
+// toggleExclusive flips *target and forces every other flag in all closed, so
+// at most one popover is open at a time.
+func toggleExclusive(target *bool, all ...*bool) {
+	open := !*target
+	for _, f := range all {
+		*f = false
 	}
-	defer func() {
-		if !g.menuOpen {
-			g.logoOpen = false
-		}
-	}()
+	*target = open
+}
+
+// dropdown is the app menu; closeFlag is the open flag of the popover that
+// hosts it (the logo's or the "..." button's), so each anchor owns its state.
+func (g *gui) dropdown(c *ui.Context, snap snapshot, closeFlag *bool) {
 	ui.Column(c).Padding(4).Background(colFlyout).Border(1, colLine2).Radius(6).Width(z(280)).Children(func() {
-		g.menuItem(c, "m-new", "plus", "新增分頁 (預設 Agent)", "Ctrl+Shift+T", func() { g.launch(tabSpec{}) }, &g.menuOpen)
-		g.menuItem(c, "m-adv", "ellipsis", "進階新增分頁…", "", func() { g.openNewSession("", "") }, &g.menuOpen)
-		g.menuItem(c, "m-open", "folder-open", "開啟資料夾…", "", func() { g.pickFolder("開啟資料夾", g.openFolder) }, &g.menuOpen)
+		g.menuItem(c, "m-new", "plus", "新增分頁 (預設 Agent)", "Ctrl+Shift+T", func() { g.launch(tabSpec{}) }, closeFlag)
+		g.menuItem(c, "m-adv", "ellipsis", "進階新增分頁…", "", func() { g.openNewSession("", "") }, closeFlag)
+		g.menuItem(c, "m-open", "folder-open", "開啟資料夾…", "", func() { g.pickFolder("開啟資料夾", g.openFolder) }, closeFlag)
 		if g.activeProject != "" {
 			pid := g.activeProject
 			g.menuItem(c, "m-add", "folder", "加入資料夾到「"+snap.project.Name+"」…", "", func() {
 				g.pickFolder("加入資料夾", func(p string) { g.addFolder(pid, p) })
-			}, &g.menuOpen)
-			g.menuItem(c, "m-set", "settings", "專案設定…", "", g.openProjectSettings, &g.menuOpen)
+			}, closeFlag)
+			g.menuItem(c, "m-set", "settings", "專案設定…", "", g.openProjectSettings, closeFlag)
 		}
 		ui.Divider(c)
 		for _, p := range snap.projects {
@@ -1113,11 +1122,11 @@ func (g *gui) dropdown(c *ui.Context, snap snapshot) {
 				ico = "check"
 			}
 			pid := p.ID
-			g.menuItem(c, "m-p-"+string(p.ID), ico, p.Name, fmt.Sprintf("%d 個資料夾", len(p.Folders)), func() { g.switchProject(pid) }, &g.menuOpen)
+			g.menuItem(c, "m-p-"+string(p.ID), ico, p.Name, fmt.Sprintf("%d 個資料夾", len(p.Folders)), func() { g.switchProject(pid) }, closeFlag)
 		}
 		ui.Divider(c)
-		g.menuItem(c, "m-pal", "search", "命令面板", "Ctrl+Shift+P", func() { g.pal.Open = true }, &g.menuOpen)
-		g.menuItem(c, "m-about", "", "關於 CC Engine "+Version, "", func() { g.toast = "CC Engine " + Version }, &g.menuOpen)
+		g.menuItem(c, "m-pal", "search", "命令面板", "Ctrl+Shift+P", func() { g.pal.Open = true }, closeFlag)
+		g.menuItem(c, "m-about", "", "關於 CC Engine "+Version, "", func() { g.toast = "CC Engine " + Version }, closeFlag)
 	})
 }
 

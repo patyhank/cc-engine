@@ -15,7 +15,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -89,7 +88,7 @@ var (
 // New returns a Service.
 func New(o Options) *Service {
 	if o.LookPath == nil {
-		o.LookPath = exec.LookPath
+		o.LookPath = lookPathFallback
 	}
 	if o.Run == nil {
 		o.Run = execRunner
