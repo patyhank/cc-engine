@@ -112,7 +112,7 @@ func (e *Ext) HandlePanel(ctx context.Context, view, method string, args json.Ra
 		return map[string]any{
 			"candidates": pending, "library": e.lib.Skills(), "archived": e.lib.Archived(),
 			"stats": e.Stats(), "overlaps": e.Overlaps(0.6), "queue": len(e.lib.Queue()),
-			"settings": e.settings(), "pluginDir": dir, "liveSkills": n,
+			"settings": e.settings(), "tokens": e.TokenInfo(), "pluginDir": dir, "liveSkills": n,
 		}, nil
 	case "content":
 		return e.lib.Content(a.Name)

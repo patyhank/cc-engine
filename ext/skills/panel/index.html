@@ -23,6 +23,7 @@ textarea{width:100%;min-height:120px;background:var(--term);color:var(--text);bo
 </head><body>
 <nav><button data-t="cand" class="on">候選審核</button><button data-t="lib">已上線</button><button data-t="stats">統計</button><span class="grow"></span>
 <button class="a" id="distill">萃取</button><button class="a" id="reflect">反思</button></nav>
+<div id="tok" class="muted dim" style="padding:2px 8px;font-size:11px"></div>
 <div id="v"></div>
 <script>
 /* iframes get no bridge from the host: borrow the (same-origin) parent's. */
@@ -30,7 +31,7 @@ if(!window.mygo){try{if(window.parent!==window&&window.parent.mygo)window.mygo=w
 const mock = !window.mygo;
 const MOCK = {candidates:[{id:"c-1",kind:"revision",name:"go-test-race",description:"跑 Go 競態測試",body:"1. go test -race ./...",diff:" # go-test-race\n-1. go test ./...\n+1. go test -race ./...\n",reason:"使用紀錄顯示漏掉 -race",evidence:[{session:"s-1",snippet:"unhelpful 沒有 -race"}]},
  {id:"c-2",kind:"new",name:"mygo-binding",description:"新增 MyGo 綁定的步驟",body:"1. mygo.Bind(...)",evidence:[{session:"s-2",snippet:"成功綁定"},{session:"s-3",snippet:"同樣流程"}]}],
- library:[{name:"go-test-race",description:"跑 Go 競態測試",version:2}], archived:[], stats:{"go-test-race":{name:"go-test-race",uses:5,helpful:3,unhelpful:1,corrections:0,score:0.7}}, overlaps:[], queue:2, settings:{promotion:"review",revisionPromotion:""}, pluginDir:"~/.cce/ext/ext.skills/plugin", liveSkills:1};
+ library:[{name:"go-test-race",description:"跑 Go 競態測試",version:2}], archived:[], stats:{"go-test-race":{name:"go-test-race",uses:5,helpful:3,unhelpful:1,corrections:0,score:0.7}}, overlaps:[], queue:2, settings:{promotion:"review",revisionPromotion:""}, tokens:{stats:{total:18400,distillTotal:15200,reflectTotal:3200,runs:4,lastRun:4100,lastEstimate:3600},nextEstimate:5200}, pluginDir:"~/.cce/ext/ext.skills/plugin", liveSkills:1};
 const bridge = mock ? {call: async (n,m,a)=> a.method==="state"?MOCK:{ok:true}, on(){}} : window.mygo;
 const call = (method,args)=>bridge.call("cce.Call","ext.call",{ext:"ext.skills",view:"skills",method,args:args||{}});
 const $=id=>document.getElementById(id);
@@ -59,7 +60,8 @@ function stats(){
   return '<div class="stats"><div><b>'+S.liveSkills+'</b>上線</div><div><b>'+S.candidates.length+'</b>待審核</div><div><b>'+uses+'</b>使用次數</div><div><b>'+S.queue+'</b>待萃取</div></div>'+
   '<div class="card"><div class="muted">有幫助 '+help+'　被糾正 '+cor+'</div><div class="dim mono">外掛目錄：'+esc(S.pluginDir)+'</div></div>';
 }
-function render(){ $("v").innerHTML = S ? ({cand,lib,stats}[tab])() : ""; document.querySelectorAll("nav button[data-t]").forEach(b=>b.classList.toggle("on",b.dataset.t===tab)); }
+function tokLine(){ const t=S.tokens; if(!t) return ""; const s=t.stats||{}; return "上次 "+(s.lastRun||0)+" tokens（輸入預估 "+(s.lastEstimate||0)+"）｜累計萃取 "+(s.distillTotal||0)+" / 反思 "+(s.reflectTotal||0)+" ｜預估下次萃取 ~"+(t.nextEstimate||0)+" tokens"; }
+function render(){ if(S) $("tok").textContent=tokLine(); $("v").innerHTML = S ? ({cand,lib,stats}[tab])() : ""; document.querySelectorAll("nav button[data-t]").forEach(b=>b.classList.toggle("on",b.dataset.t===tab)); }
 async function refresh(){ S = await call("state"); render(); }
 document.querySelectorAll("nav button[data-t]").forEach(b=>b.onclick=()=>{tab=b.dataset.t;render();});
 $("distill").onclick=async()=>{await call("distill");refresh();}; $("reflect").onclick=async()=>{await call("reflect");refresh();};

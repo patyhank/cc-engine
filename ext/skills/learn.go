@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"os"
 	"sort"
 	"strings"
 	"time"
@@ -13,8 +12,6 @@ import (
 	"github.com/patyhank/cc-engine/pkg/extapi"
 	"github.com/patyhank/cc-engine/pkg/model"
 )
-
-const maxTranscriptBytes = 60 << 10
 
 const distillSystem = `You extract reusable agent skills from finished work.
 Only extract a skill when the procedure is (1) non-obvious, (2) repeatable, and (3) was verified to work in the material.
@@ -35,36 +32,6 @@ func extractJSON(s string) string {
 	return s[i : j+1]
 }
 
-// material gathers what the learner reads for one queue entry.
-func (e *Ext) material(q QueueEntry) string {
-	var sb strings.Builder
-	if q.Title != "" || q.Goal != "" || q.Result != "" {
-		fmt.Fprintf(&sb, "Task: %s\nGoal: %s\nResult: %s\n\n", q.Title, q.Goal, q.Result)
-	}
-	if q.Transcript != "" {
-		if f, err := os.Open(q.Transcript); err == nil {
-			if st, err := f.Stat(); err == nil {
-				off := st.Size() - maxTranscriptBytes
-				if off < 0 {
-					off = 0
-				}
-				buf := make([]byte, st.Size()-off)
-				n, _ := f.ReadAt(buf, off)
-				sb.WriteString("Transcript (tail):\n" + string(buf[:n]))
-			}
-			f.Close()
-		}
-	}
-	if sb.Len() == 0 && q.Session != "" {
-		for _, it := range e.host.Sessions().Output(q.Session, 80) {
-			if it.Text != "" {
-				sb.WriteString(string(it.Kind) + ": " + it.Text + "\n")
-			}
-		}
-	}
-	return sb.String()
-}
-
 // Distill reads the collection queue, asks the learner model for skill
 // candidates and submits them under the promotion policy. It returns the number
 // of candidates created (including auto-promoted ones).
@@ -79,22 +46,19 @@ func (e *Ext) Distill(ctx context.Context) (int, error) {
 	if len(queue) == 0 {
 		return 0, nil
 	}
-	existing := []string{}
-	for _, m := range e.lib.Skills() {
-		existing = append(existing, "- "+m.Name+": "+m.Description)
-	}
-	created := 0
+	existing := e.existingList()
+	created, runTokens, est := 0, 0, 0
 	var done, retry []string
 	var firstErr error
 	for _, q := range queue {
-		mat := e.material(q)
-		if strings.TrimSpace(mat) == "" {
+		m := e.material(q)
+		if m.Skip || strings.TrimSpace(m.Text) == "" {
 			done = append(done, q.ID)
 			continue
 		}
+		prompt := "Existing skills (do not duplicate):\n" + existing + "\n\nMaterial:\n" + m.Text
 		resp, err := e.host.Agents().Complete(ctx, extapi.CompleteRequest{
-			Model: e.learnerModel(), System: distillSystem, ReadOnly: true, JSON: true,
-			Prompt: "Existing skills (do not duplicate):\n" + strings.Join(existing, "\n") + "\n\nMaterial:\n" + mat,
+			Model: e.learnerModel(), System: distillSystem, ReadOnly: true, JSON: true, Prompt: prompt,
 		})
 		if err != nil {
 			retry = append(retry, q.ID)
@@ -103,6 +67,10 @@ func (e *Ext) Distill(ctx context.Context) (int, error) {
 			}
 			continue
 		}
+		used, estimated := tokensUsed(resp, distillSystem+prompt)
+		runTokens += used
+		est += estimateTokens(distillSystem + prompt)
+		_ = estimated
 		var out struct {
 			Skills []struct {
 				Name        string   `json:"name"`
@@ -116,6 +84,7 @@ func (e *Ext) Distill(ctx context.Context) (int, error) {
 			continue
 		}
 		done = append(done, q.ID)
+		e.commitMaterial(q, m)
 		for _, s := range out.Skills {
 			c := Candidate{Kind: KindNew, Name: s.Name, Description: s.Description, Body: s.Body}
 			ev := s.Evidence
@@ -133,7 +102,17 @@ func (e *Ext) Distill(ctx context.Context) (int, error) {
 		}
 	}
 	e.lib.Settle(done, retry, 3)
+	e.addTokens("distill", runTokens, est)
+	e.post("tokens")
 	return created, firstErr
+}
+
+func (e *Ext) existingList() string {
+	var ex []string
+	for _, m := range e.lib.Skills() {
+		ex = append(ex, "- "+m.Name+": "+m.Description)
+	}
+	return strings.Join(ex, "\n")
 }
 
 // ---------------------------------------------------------------- stats
@@ -229,8 +208,9 @@ func (e *Ext) Reflect(ctx context.Context) (int, error) {
 			pending[c.Name] = true
 		}
 	}
-	made := 0
+	made, runTokens, est := 0, 0, 0
 	var firstErr error
+	defer func() { e.addTokens("reflect", runTokens, est); e.post("tokens") }()
 	for _, m := range e.lib.Skills() {
 		if pending[m.Name] {
 			continue
@@ -252,9 +232,9 @@ func (e *Ext) Reflect(ctx context.Context) (int, error) {
 		for _, ev := range recent {
 			fmt.Fprintf(&sb, "- %s %s %s\n", ev.Time.Format("2006-01-02"), ev.Type, ev.Note)
 		}
+		rprompt := "Current SKILL.md:\n" + content + "\nUsage record since last reflection:\n" + sb.String()
 		resp, err := e.host.Agents().Complete(ctx, extapi.CompleteRequest{
-			Model: e.learnerModel(), System: reflectSystem, ReadOnly: true, JSON: true,
-			Prompt: "Current SKILL.md:\n" + content + "\nUsage record since last reflection:\n" + sb.String(),
+			Model: e.learnerModel(), System: reflectSystem, ReadOnly: true, JSON: true, Prompt: rprompt,
 		})
 		if err != nil {
 			if firstErr == nil {
@@ -262,6 +242,9 @@ func (e *Ext) Reflect(ctx context.Context) (int, error) {
 			}
 			continue
 		}
+		used, _ := tokensUsed(resp, reflectSystem+rprompt)
+		runTokens += used
+		est += estimateTokens(reflectSystem + rprompt)
 		e.lib.SetReflected(m.Name, e.now())
 		var out struct {
 			Revise      bool   `json:"revise"`
