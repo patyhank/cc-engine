@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"strconv"
 	"syscall"
+
+	"github.com/patyhank/cc-engine/internal/procattr"
 )
 
 func prepare(cmd *exec.Cmd) {
@@ -18,7 +20,7 @@ func killTree(p *os.Process) {
 	if p == nil {
 		return
 	}
-	k := exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(p.Pid))
+	k := procattr.Hide(exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(p.Pid)))
 	prepare(k)
 	if k.Run() != nil {
 		_ = p.Kill()

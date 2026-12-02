@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/patyhank/cc-engine/internal/procattr"
+
 	"github.com/patyhank/cc-engine/internal/core"
 	"github.com/patyhank/cc-engine/internal/paths"
 	"github.com/patyhank/cc-engine/pkg/extapi"
@@ -106,7 +108,7 @@ func (fallbackWorktrees) Create(ctx context.Context, o core.WorktreeCreate) (cor
 	if o.Base != "" {
 		args = append(args, o.Base)
 	}
-	if out, err := exec.CommandContext(ctx, "git", args...).CombinedOutput(); err != nil {
+	if out, err := procattr.Hide(exec.CommandContext(ctx, "git", args...)).CombinedOutput(); err != nil {
 		return core.WorktreeInfo{}, fmt.Errorf("git worktree add: %v: %s", err, strings.TrimSpace(string(out)))
 	}
 	return core.WorktreeInfo{Repo: o.Repo, Name: name, Branch: branch, Path: dir, Base: o.Base}, nil
@@ -127,7 +129,7 @@ func (fallbackWorktrees) Remove(ctx context.Context, w core.WorktreeInfo, force 
 	if force {
 		args = append(args, "--force")
 	}
-	return exec.CommandContext(ctx, "git", args...).Run()
+	return procattr.Hide(exec.CommandContext(ctx, "git", args...)).Run()
 }
 
 // ---- output

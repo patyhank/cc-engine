@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"unicode/utf8"
+
+	"github.com/patyhank/cc-engine/internal/procattr"
 )
 
 const defaultOutputLimit = 1 << 20
@@ -88,7 +90,7 @@ func (ts *Terminals) Create(req CreateTerminalRequest) (string, error) {
 		cwd = p
 	}
 	name, args := resolveCommand(req.Command, req.Args)
-	cmd := exec.Command(name, args...)
+	cmd := procattr.Hide(exec.Command(name, args...))
 	cmd.Dir = cwd
 	cmd.Env = os.Environ()
 	for _, e := range req.Env {

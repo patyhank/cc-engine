@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/patyhank/cc-engine/internal/procattr"
+
 	"github.com/patyhank/cc-engine/internal/core"
 	"github.com/patyhank/cc-engine/internal/paths"
 )
@@ -81,7 +83,7 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 
 func gitIn(ctx context.Context, dir string, stdin io.Reader, args ...string) (string, string, error) {
 	full := append([]string{"-c", "core.quotepath=false"}, args...)
-	cmd := exec.CommandContext(ctx, "git", full...)
+	cmd := procattr.Hide(exec.CommandContext(ctx, "git", full...))
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
 	cmd.Stdin = stdin
@@ -110,11 +112,11 @@ func exitCode(err error) int {
 func shell(ctx context.Context, dir, line string) (string, int) {
 	var cmd *exec.Cmd
 	if sh, err := exec.LookPath("sh"); err == nil {
-		cmd = exec.CommandContext(ctx, sh, "-c", line)
+		cmd = procattr.Hide(exec.CommandContext(ctx, sh, "-c", line))
 	} else if runtime.GOOS == "windows" {
-		cmd = exec.CommandContext(ctx, "cmd", "/C", line)
+		cmd = procattr.Hide(exec.CommandContext(ctx, "cmd", "/C", line))
 	} else {
-		cmd = exec.CommandContext(ctx, "/bin/sh", "-c", line)
+		cmd = procattr.Hide(exec.CommandContext(ctx, "/bin/sh", "-c", line))
 	}
 	cmd.Dir = dir
 	var buf bytes.Buffer
@@ -563,7 +565,7 @@ func landPR(ctx context.Context, wt core.WorktreeInfo, msg string) error {
 	if !strings.ContainsAny(wt.Base, "~^") && len(wt.Base) != 40 {
 		args = append(args, "--base", wt.Base)
 	}
-	cmd := exec.CommandContext(ctx, "gh", args...)
+	cmd := procattr.Hide(exec.CommandContext(ctx, "gh", args...))
 	cmd.Dir = wt.Path
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("gh pr create: %v: %s", err, strings.TrimSpace(string(out)))

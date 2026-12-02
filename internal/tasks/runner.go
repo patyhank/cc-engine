@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/patyhank/cc-engine/internal/procattr"
+
 	"github.com/patyhank/cc-engine/internal/core"
 	"github.com/patyhank/cc-engine/pkg/model"
 )
@@ -72,7 +74,7 @@ func (p *execProc) Kill() error {
 
 // Start launches plan.Argv in plan.Dir.
 func (ExecRunner) Start(ctx context.Context, plan core.LaunchPlan, onUpdate func(Update)) (Process, error) {
-	cmd := exec.CommandContext(ctx, plan.Argv[0], plan.Argv[1:]...)
+	cmd := procattr.Hide(exec.CommandContext(ctx, plan.Argv[0], plan.Argv[1:]...))
 	cmd.Dir = plan.Dir
 	cmd.Env = append(os.Environ(), plan.Env...)
 	out, err := cmd.StdoutPipe()
