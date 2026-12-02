@@ -27,6 +27,7 @@ type fakeHost struct {
 	complete func(extapi.CompleteRequest) (extapi.CompleteResponse, error)
 	reqs     []extapi.CompleteRequest
 	evCh     chan model.Event
+	out      map[model.ID][]model.OutputItem
 }
 
 func (f *fakeHost) Storage() string { return f.dir }
@@ -77,8 +78,8 @@ func (s *fakeSess) Get(id model.ID) (model.Session, bool) {
 	v, ok := s.sess[id]
 	return v, ok
 }
-func (s *fakeSess) Send(model.ID, string, bool) error       { return nil }
-func (s *fakeSess) Output(model.ID, int) []model.OutputItem { return nil }
+func (s *fakeSess) Send(model.ID, string, bool) error            { return nil }
+func (s *fakeSess) Output(id model.ID, _ int) []model.OutputItem { return s.out[id] }
 
 type fakeAgents fakeHost
 
@@ -288,9 +289,9 @@ func completeJSON(v any) func(extapi.CompleteRequest) (extapi.CompleteResponse, 
 }
 
 func TestDistillReviewQueue(t *testing.T) {
-	e, h := newExt(t, "")
+	e, h := newExt(t, `{"minTurns":1}`)
 	tr := filepath.Join(t.TempDir(), "t.jsonl")
-	_ = os.WriteFile(tr, []byte("user: tests are racy\nassistant: ran go test -race and fixed it"), 0o644)
+	_ = os.WriteFile(tr, []byte("user: tests are racy\nassistant: ran go test -race and fixed it\n"+strings.Repeat("filler line of transcript\n", 80)), 0o644)
 	e.OnHook(context.Background(), h, model.HookEvent{Name: "Stop", Transcript: tr}, "s1")
 	e.OnHook(context.Background(), h, model.HookEvent{Name: "Stop", Transcript: tr}, "s1") // same session replaces
 	if q := e.lib.Queue(); len(q) != 1 || q[0].Transcript != tr {
@@ -301,7 +302,7 @@ func TestDistillReviewQueue(t *testing.T) {
 	if err != nil || n != 1 {
 		t.Fatalf("n=%d err=%v", n, err)
 	}
-	if !strings.Contains(h.reqs[0].Prompt, "ran go test -race") || h.reqs[0].Model != "claude:sonnet" || !h.reqs[0].ReadOnly {
+	if !strings.Contains(h.reqs[0].Prompt, "ran go test -race") || h.reqs[0].Model != "claude:haiku" || !h.reqs[0].ReadOnly {
 		t.Fatalf("req: %+v", h.reqs[0])
 	}
 	p := e.lib.Candidates(StatusPending)
@@ -602,5 +603,168 @@ func TestOverlapsAndManifest(t *testing.T) {
 	m := e.Manifest()
 	if m.ID != ExtID || len(m.Contributes.MCPTools) != 3 || len(m.Contributes.Panels[0].Assets["index.html"]) == 0 || !json.Valid(m.Contributes.Settings) {
 		t.Fatalf("manifest: %+v", m)
+	}
+}
+
+func mkItems(users int, textLen int) []model.OutputItem {
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	var items []model.OutputItem
+	for i := 0; i < users; i++ {
+		ts := base.Add(time.Duration(i) * time.Minute)
+		items = append(items,
+			model.OutputItem{Kind: model.OutUser, Time: ts, Text: "please do step " + strings.Repeat("u", textLen)},
+			model.OutputItem{Kind: model.OutTool, Time: ts.Add(time.Second), Tool: &model.ToolCall{Name: "Bash", Summary: strings.Repeat("x", 1000)}},
+			model.OutputItem{Kind: model.OutAssistant, Time: ts.Add(2 * time.Second), Text: "done " + strings.Repeat("a", textLen)})
+	}
+	return items
+}
+
+func TestQueueDedupePerSessionAndMinTurns(t *testing.T) {
+	e, h := newExt(t, `{"minTurns":3}`)
+	ctx := context.Background()
+	stop := func(s model.ID) { e.OnHook(ctx, h, model.HookEvent{Name: "Stop"}, s) }
+	stop("a")
+	stop("a")
+	if len(e.lib.Queue()) != 0 {
+		t.Fatalf("below minTurns must not enqueue: %+v", e.lib.Queue())
+	}
+	stop("a")
+	stop("a") // 4th turn: still one entry for the session
+	stop("b")
+	if q := e.lib.Queue(); len(q) != 1 || q[0].Session != "a" {
+		t.Fatalf("queue: %+v", q)
+	}
+	// SessionEnd queues a session with leftover turns, replacing its entry.
+	e.OnHook(ctx, h, model.HookEvent{Name: "SessionEnd"}, "b")
+	e.OnHook(ctx, h, model.HookEvent{Name: "SessionEnd"}, "c") // no turns: ignored
+	q := e.lib.Queue()
+	if len(q) != 2 || q[1].Session != "b" || q[1].Source != "hook:SessionEnd" {
+		t.Fatalf("queue: %+v", q)
+	}
+	e.OnHook(ctx, h, model.HookEvent{Name: "Stop"}, "a")
+	if q := e.lib.Queue(); len(q) != 2 || q[0].Source != "hook:Stop" {
+		t.Fatalf("session a must stay one entry: %+v", q)
+	}
+}
+
+func TestCondenseCapAndToolTruncation(t *testing.T) {
+	items := mkItems(40, 600)
+	text, turns, last := Condense(items, time.Time{}, maxMaterialChars)
+	if n := len([]rune(text)); n > maxMaterialChars || n < maxMaterialChars/2 {
+		t.Fatalf("len=%d", n)
+	}
+	if turns != 40 || last.IsZero() {
+		t.Fatalf("turns=%d last=%v", turns, last)
+	}
+	if strings.Contains(text, strings.Repeat("x", 300)) {
+		t.Fatal("tool output must be truncated to ~200 chars")
+	}
+	if !strings.Contains(text, "TOOL Bash: ") {
+		t.Fatal(text[:200])
+	}
+	// newest items survive the cap
+	if !strings.Contains(text, "please do step") || strings.Count(text, "USER:") >= 40 {
+		t.Fatal("cap should drop the oldest items")
+	}
+	// since filter
+	_, turns, _ = Condense(items, items[len(items)-4].Time, maxMaterialChars)
+	if turns != 1 {
+		t.Fatalf("since: turns=%d", turns)
+	}
+}
+
+func TestSkipTrivialMaterial(t *testing.T) {
+	e, h := newExt(t, "")
+	h.out = map[model.ID][]model.OutputItem{"s1": mkItems(2, 2000), "s2": mkItems(3, 50), "s3": mkItems(4, 600)}
+	for _, s := range []model.ID{"s1", "s2", "s3"} {
+		_ = e.lib.Enqueue(QueueEntry{Session: s, Source: "hook:SessionEnd"})
+	}
+	h.complete = completeJSON(map[string]any{"skills": []any{}})
+	if _, err := e.Distill(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.reqs) != 1 {
+		t.Fatalf("only s3 is substantial, got %d model calls", len(h.reqs))
+	}
+	if len(e.lib.Queue()) != 0 {
+		t.Fatal("skipped entries must leave the queue")
+	}
+	if len(h.reqs[0].Prompt) > maxMaterialChars+len(distillSystem)+2000 {
+		t.Fatalf("prompt too long: %d", len(h.reqs[0].Prompt))
+	}
+}
+
+func TestOffsetOnlyNewMaterial(t *testing.T) {
+	e, h := newExt(t, "")
+	h.complete = completeJSON(map[string]any{"skills": []any{}})
+	items := mkItems(5, 400)
+	h.out = map[model.ID][]model.OutputItem{"s1": items}
+	_ = e.lib.Enqueue(QueueEntry{Session: "s1", Source: "hook:Stop"})
+	if _, err := e.Distill(context.Background()); err != nil || len(h.reqs) != 1 {
+		t.Fatalf("err=%v reqs=%d", err, len(h.reqs))
+	}
+	// nothing new: skipped without a model call
+	_ = e.lib.Enqueue(QueueEntry{Session: "s1", Source: "hook:Stop"})
+	_, _ = e.Distill(context.Background())
+	if len(h.reqs) != 1 {
+		t.Fatalf("no new material must not call the model, reqs=%d", len(h.reqs))
+	}
+	// new items only
+	more := mkItems(4, 500)
+	for i := range more {
+		more[i].Time = more[i].Time.Add(24 * time.Hour)
+		if more[i].Kind == model.OutUser {
+			more[i].Text = "NEWMARK " + more[i].Text
+		}
+	}
+	h.out["s1"] = append(append([]model.OutputItem{}, items...), more...)
+	_ = e.lib.Enqueue(QueueEntry{Session: "s1", Source: "hook:Stop"})
+	_, _ = e.Distill(context.Background())
+	if len(h.reqs) != 2 || !strings.Contains(h.reqs[1].Prompt, "NEWMARK") || strings.Contains(h.reqs[1].Prompt, "step "+strings.Repeat("u", 400)+"\n") {
+		t.Fatalf("second run must contain only new material (reqs=%d)", len(h.reqs))
+	}
+}
+
+func TestRawTranscriptOffsetAndTokens(t *testing.T) {
+	e, h := newExt(t, "")
+	h.complete = func(extapi.CompleteRequest) (extapi.CompleteResponse, error) {
+		return extapi.CompleteResponse{Text: `{"skills":[]}`, Usage: extapi.Usage{InputTokens: 100, OutputTokens: 20}}, nil
+	}
+	tr := filepath.Join(t.TempDir(), "t.jsonl")
+	first := strings.Repeat("OLDLINE\n", 400)
+	_ = os.WriteFile(tr, []byte(first), 0o644)
+	_ = e.lib.Enqueue(QueueEntry{Session: "r1", Transcript: tr, Source: "hook:Stop"})
+	if _, err := e.Distill(context.Background()); err != nil || len(h.reqs) != 1 {
+		t.Fatalf("err=%v reqs=%d", err, len(h.reqs))
+	}
+	if off := e.sessionState("r1").Offset; off != int64(len(first)) {
+		t.Fatalf("offset=%d", off)
+	}
+	f, _ := os.OpenFile(tr, os.O_APPEND|os.O_WRONLY, 0o644)
+	_, _ = f.WriteString(strings.Repeat("NEWLINE\n", 300))
+	f.Close()
+	_ = e.lib.Enqueue(QueueEntry{Session: "r1", Transcript: tr, Source: "hook:Stop"})
+	_, _ = e.Distill(context.Background())
+	if strings.Contains(h.reqs[1].Prompt, "OLDLINE") || !strings.Contains(h.reqs[1].Prompt, "NEWLINE") {
+		t.Fatal("second run must read only bytes after the saved offset")
+	}
+	ti := e.TokenInfo()["stats"].(TokenStats)
+	if ti.Total != 240 || ti.Runs != 2 || ti.LastRun != 120 {
+		t.Fatalf("tokens: %+v", ti)
+	}
+	if estimateTokens(strings.Repeat("a", 35)) != 10 {
+		t.Fatal("chars/3.5 heuristic")
+	}
+}
+
+func TestEstimateNext(t *testing.T) {
+	e, h := newExt(t, "")
+	h.out = map[model.ID][]model.OutputItem{"s1": mkItems(4, 600)}
+	if e.EstimateNext() != 0 {
+		t.Fatal("empty queue")
+	}
+	_ = e.lib.Enqueue(QueueEntry{Session: "s1", Source: "hook:SessionEnd"})
+	if n := e.EstimateNext(); n < 1000 || n > 8000 {
+		t.Fatalf("estimate %d", n)
 	}
 }

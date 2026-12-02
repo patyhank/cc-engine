@@ -45,12 +45,13 @@ type Settings struct {
 	ArchiveAfterDays  int     `json:"archiveAfterDays"`
 	MinScore          float64 `json:"minScore"` // archive below this once enough ratings exist
 	MaxPerRun         int     `json:"maxPerRun"`
+	MinTurns          int     `json:"minTurns"`            // new turns in a session before it is queued (SessionEnd always queues)
 	AutoMinutes       int     `json:"autoIntervalMinutes"` // 0 = manual only
 }
 
 // DefaultSettings returns the defaults.
 func DefaultSettings() Settings {
-	return Settings{Promotion: PolicyReview, Learner: "claude:sonnet", MinEvidence: 2, ArchiveAfterDays: 30, MinScore: 0.3, MaxPerRun: 5}
+	return Settings{Promotion: PolicyReview, Learner: "claude:haiku", MinEvidence: 2, ArchiveAfterDays: 30, MinScore: 0.3, MaxPerRun: 5, MinTurns: 8}
 }
 
 func normPolicy(p, fallback string) string {
@@ -95,11 +96,12 @@ func ShouldBypass(s Settings, c Candidate) bool {
 const settingsSchema = `{"type":"object","properties":{
 "promotion":{"type":"string","enum":["review","always_bypass"],"default":"review","title":"新 skill 上線方式"},
 "revisionPromotion":{"type":"string","enum":["","review","always_bypass"],"default":"","title":"修訂版上線方式（空白 = 同上）"},
-"learner":{"type":"string","default":"claude:sonnet","title":"萃取/反思使用的模型"},
+"learner":{"type":"string","default":"claude:haiku","title":"萃取/反思使用的模型"},
 "minEvidence":{"type":"integer","minimum":1,"default":2,"title":"免審核所需的最少證據數"},
 "archiveAfterDays":{"type":"integer","minimum":1,"default":30,"title":"多少天沒用就封存"},
 "minScore":{"type":"number","minimum":0,"maximum":1,"default":0.3,"title":"低於此分數封存"},
 "maxPerRun":{"type":"integer","minimum":1,"default":5,"title":"每次萃取最多處理幾筆"},
+"minTurns":{"type":"integer","minimum":1,"default":8,"title":"新增幾輪對話後才排入萃取（結束工作階段一定排入）"},
 "autoIntervalMinutes":{"type":"integer","minimum":0,"default":0,"title":"自動萃取/反思間隔（分鐘，0 = 手動）"}}}`
 
 // Ext is the skills extension.
@@ -111,6 +113,7 @@ type Ext struct {
 	used   map[model.ID]map[string]time.Time // session -> skill -> last use
 	cancel context.CancelFunc
 	busy   sync.Mutex // serializes distill/reflect runs
+	stMu   sync.Mutex // guards sessions.json / tokens.json
 	now    func() time.Time
 }
 
@@ -274,6 +277,14 @@ func (e *Ext) OnHook(ctx context.Context, h extapi.Host, ev model.HookEvent, ses
 			if s, ok := h.Sessions().Get(session); ok {
 				tr = s.Transcript
 			}
+		}
+		// Stop fires every turn: queue a session only after MinTurns new
+		// turns; SessionEnd queues whatever is left.
+		if ev.Name == "Stop" && !e.noteTurn(session) {
+			return
+		}
+		if ev.Name == "SessionEnd" && e.sessionState(session).Turns == 0 {
+			return
 		}
 		_ = e.lib.Enqueue(QueueEntry{Session: session, Transcript: tr, Source: "hook:" + ev.Name})
 	case "PostToolUse":
