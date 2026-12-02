@@ -71,6 +71,10 @@ type Options struct {
 	// GrokHome overrides the source of grok's home (default $GROK_HOME or ~/.grok).
 	// It is only read (entries linked into a per-session overlay), never written.
 	GrokHome string
+
+	// UserHome overrides the home dir whose ~/.claude/settings.json and
+	// ~/.codex/config.toml are read (read-only) to find default models.
+	UserHome string
 }
 
 // Service implements core.Agents (and so extapi.AgentsAPI).
@@ -78,7 +82,7 @@ type Service struct {
 	o      Options
 	detect ttlCache[detectInfo]
 	login  ttlCache[string]
-	models ttlCache[[]string]
+	models ttlCache[[]ModelInfo]
 }
 
 var (
@@ -241,22 +245,14 @@ func (s *Service) info(ctx context.Context, id model.AgentID) extapi.AgentInfo {
 	return info
 }
 
-// Models lists the models an agent offers: from its CLI when it has a list
-// command, otherwise (or on failure) a curated default list. Cached.
+// Models lists the model ids an agent offers (see ModelList for labels and
+// concrete ids). Cached.
 func (s *Service) Models(ctx context.Context, id model.AgentID) ([]string, error) {
-	sp, err := specFor(id)
+	l, err := s.ModelList(ctx, id, "")
 	if err != nil {
 		return nil, err
 	}
-	if v, ok := s.models.get(id, s.o.Now()); ok {
-		return append([]string(nil), v...), nil
-	}
-	list := s.fetchModels(ctx, sp)
-	if len(list) == 0 {
-		list = append([]string(nil), sp.curated...)
-	}
-	s.models.put(id, list, s.o.Now().Add(s.o.ModelsTTL))
-	return append([]string(nil), list...), nil
+	return idsOf(l), nil
 }
 
 // LoginArgv is the command to run in a tab to log in (argv[0] resolved when installed).

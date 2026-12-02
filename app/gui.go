@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/command"
+	"github.com/patyhank/cc-engine/internal/agents"
 	"github.com/patyhank/cc-engine/internal/core"
 	"github.com/patyhank/cc-engine/pkg/extapi"
 	"github.com/patyhank/cc-engine/pkg/model"
@@ -99,7 +100,7 @@ type gui struct {
 	logoOpen  bool
 	scaled    bool
 	baseTheme *ui.Theme
-	models    map[model.AgentID][]string
+	models    map[string][]agents.ModelInfo
 	agents    []extapi.AgentInfo
 	pal       command.State
 	menuOpen  bool
@@ -114,7 +115,7 @@ type gui struct {
 func newGUI(svc *Services) *gui {
 	g := &gui{
 		svc: svc, outViews: map[model.ID]*mygo.WebView{}, splitPct: map[model.ID]*float32{},
-		maxTerm: map[model.ID]bool{}, panelW: 380, panelOpen: true, models: map[model.AgentID][]string{},
+		maxTerm: map[model.ID]bool{}, panelW: 380, panelOpen: true, models: map[string][]agents.ModelInfo{},
 		st: loadUIState(), typed: map[model.ID]bool{},
 	}
 	g.pal.Label = "命令面板"
@@ -563,17 +564,6 @@ func (g *gui) addFolder(project model.ID, path string) {
 	g.invalidate()
 }
 
-func (g *gui) loadModels(agent model.AgentID) {
-	if _, ok := g.models[agent]; ok {
-		return
-	}
-	g.models[agent] = nil
-	go func() {
-		ms, _ := g.svc.Agents.Models(context.Background(), agent)
-		g.post(func() { g.models[agent] = ms })
-	}()
-}
-
 // createSession runs the New Session dialog's action.
 func (g *gui) createSession() {
 	d := &g.dlg
@@ -604,10 +594,7 @@ func (g *gui) createSession() {
 			agent = a
 		}
 	}
-	mdl := d.model
-	if mdl == defaultModelLabel {
-		mdl = ""
-	}
+	mdl := choiceID(g.modelChoices(agent, folder.Path, "", ""), d.model)
 	req := core.OpenRequest{
 		Project: proj.ID, Folder: folder.Path, Dir: folder.Path, Agent: agent, Model: mdl,
 		Title: strings.TrimSpace(d.title), Prompt: strings.TrimSpace(d.prompt),
@@ -1251,15 +1238,15 @@ func (g *gui) contextBar(c *ui.Context, snap snapshot, s *model.Session) {
 		alabels = append(alabels, agentNames[s.Agent])
 	}
 	b.agent = agentNames[s.Agent]
-	g.loadModels(s.Agent)
-	mlabels := append([]string{defaultModelLabel}, g.models[s.Agent]...)
-	b.mdl = defaultModelLabel
-	if s.Model != "" {
-		b.mdl = s.Model
-		if !contains(mlabels, s.Model) {
-			mlabels = append(mlabels, s.Model)
+	mcur := s.Model
+	if mcur == "" && s.Agent.UsesACP() {
+		if as := g.svc.Sessions.ACPSession(s.ID); as != nil {
+			mcur = as.State().Model
 		}
 	}
+	mchoices := g.modelChoices(s.Agent, s.Folder, s.ID, mcur)
+	mlabels := choiceLabels(mchoices)
+	b.mdl = choiceLabel(mchoices, mcur)
 	before := *b
 	popts := append(append([]string(nil), plabels...), openFolderLabel)
 	ui.Row(c).Height(z(34)).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(colChrome).Children(func() {
@@ -1302,10 +1289,7 @@ func (g *gui) contextBar(c *ui.Context, snap snapshot, s *model.Session) {
 			}
 		}
 	case b.mdl != before.mdl:
-		m := b.mdl
-		if m == defaultModelLabel {
-			m = ""
-		}
+		m := choiceID(mchoices, b.mdl)
 		g.respawn(s.ID, tabSpec{project: s.Project, folder: s.Folder, agent: s.Agent, model: m})
 	}
 }
@@ -1615,11 +1599,15 @@ func (g *gui) newSessionModal(c *ui.Context) {
 				agentID = a
 			}
 		}
-		g.loadModels(agentID)
-		mlabels := append([]string{defaultModelLabel}, g.models[agentID]...)
-		if !contains(mlabels, d.model) {
-			d.model = defaultModelLabel
+		dir := ""
+		for i, l := range flabels {
+			if l == d.folder {
+				dir = proj.Folders[i].Path
+			}
 		}
+		mchoices := g.modelChoices(agentID, dir, "", "")
+		mlabels := choiceLabels(mchoices)
+		d.model = choiceLabel(mchoices, d.model)
 		// The dialog never outgrows the window: the fields scroll, the title
 		// and the buttons stay.
 		ui.Column(c).Padding(16).Gap(10).Width(z(500)).MaxWidthPercent(94).Children(func() {
@@ -1719,9 +1707,9 @@ func (g *gui) saveProjectSettings() {
 			agent = a
 		}
 	}
-	mdl := d.model
-	if mdl == defaultModelLabel || agent == "" {
-		mdl = ""
+	mdl := ""
+	if agent != "" {
+		mdl = choiceID(g.modelChoices(agent, "", "", ""), d.model)
 	}
 	if pd, ok := g.svc.Projects.(projectDefaulter); ok {
 		if _, err := pd.SetDefaults(d.id, agent, mdl); err != nil {
@@ -1752,16 +1740,14 @@ func (g *gui) projectSettingsModal(c *ui.Context) {
 		if !contains(alabels, d.agent) {
 			alabels = append(alabels, d.agent)
 		}
-		mlabels := []string{defaultModelLabel}
+		mchoices := []modelChoice{{"", defaultModelLabel}}
 		for _, a := range model.AllAgents {
 			if agentNames[a] == d.agent {
-				g.loadModels(a)
-				mlabels = append(mlabels, g.models[a]...)
+				mchoices = g.modelChoices(a, "", "", p.DefaultModel)
 			}
 		}
-		if !contains(mlabels, d.model) {
-			d.model = defaultModelLabel
-		}
+		mlabels := choiceLabels(mchoices)
+		d.model = choiceLabel(mchoices, d.model)
 		ui.Column(c).Padding(16).Gap(10).Width(z(440)).MaxWidthPercent(94).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				icon(c, "settings", 18, colAccent)
