@@ -490,6 +490,30 @@ func (e *Ext) HandlePanel(ctx context.Context, view, method string, args json.Ra
 		}
 		_ = json.Unmarshal(args, &a)
 		return e.filterHits(sc, e.Search(a.Query, 50)), nil
+	case "defect.archive", "defect.delete":
+		var a struct {
+			ID       model.ID `json:"id"`
+			Archived bool     `json:"archived"`
+		}
+		_ = json.Unmarshal(args, &a)
+		kb := e.ensureKB()
+		if kb == nil || a.ID == "" {
+			return nil, fmt.Errorf("找不到缺陷紀錄")
+		}
+		var ok bool
+		var err error
+		if method == "defect.delete" {
+			ok, err = kb.Remove(a.ID)
+		} else {
+			_, ok, err = kb.Update(a.ID, func(d *Defect) { d.Archived = a.Archived })
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, fmt.Errorf("找不到缺陷紀錄 %s", a.ID)
+		}
+		return map[string]any{"ok": true}, nil
 	case "remind.dismiss", "remind.task", "remind.send":
 		var a struct {
 			ID model.ID `json:"id"`

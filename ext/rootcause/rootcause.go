@@ -93,7 +93,8 @@ type sessState struct {
 	debugging bool
 	prompt    string
 	fileTurns map[string]int
-	turnRem   model.ID // surface-patch reminder already shown this turn; later hits update it
+	turnRem   model.ID          // surface-patch reminder already shown this turn; later hits update it
+	mentioned map[model.ID]bool // old defects already raised in this session
 }
 
 // Ext is the root-cause extension.
@@ -180,7 +181,7 @@ func (e *Ext) settings() Settings {
 func (e *Ext) state(id model.ID) *sessState {
 	s := e.sessions[id]
 	if s == nil {
-		s = &sessState{reminded: map[string]bool{}, fileTurns: map[string]int{}}
+		s = &sessState{reminded: map[string]bool{}, fileTurns: map[string]int{}, mentioned: map[model.ID]bool{}}
 		e.sessions[id] = s
 	}
 	return s
@@ -235,10 +236,9 @@ func (e *Ext) OnHook(ctx context.Context, h extapi.Host, ev model.HookEvent, ses
 		s := e.state(session)
 		s.turnRem = ""
 		if !isRCAPrompt(ev.Prompt) { // our own injected prompt is not the symptom
+			// Per turn: "commit and push" after a bug fix is not another bug report.
 			s.prompt = ev.Prompt
-			if looksLikeDebugging(ev.Prompt) {
-				s.debugging = true
-			}
+			s.debugging = looksLikeDebugging(ev.Prompt)
 		}
 		e.mu.Unlock()
 	case "PostToolUse":
@@ -316,7 +316,14 @@ func (e *Ext) onStop(ctx context.Context, h extapi.Host, ev model.HookEvent, ses
 		if proj != "" {
 			hits = e.filterHits(scopeFilter{Project: proj}, e.kb.Search(prompt, 20))
 		}
+		e.mu.Lock()
+		seen := e.state(session).mentioned
+		e.mu.Unlock()
 		for _, h := range hits {
+			// Not the defect this session itself recorded, and each old case once per session.
+			if h.Defect.Session == session || h.Defect.Archived || seen[h.Defect.ID] {
+				continue
+			}
 			if h.Matched >= 3 && h.Score >= 4 && similarSymptom(prompt, h.Defect) {
 				hit = &h.Defect
 				break
@@ -325,6 +332,9 @@ func (e *Ext) onStop(ctx context.Context, h extapi.Host, ev model.HookEvent, ses
 		if hit != nil {
 			dd := *hit
 			defID = dd.ID
+			e.mu.Lock()
+			e.state(session).mentioned[dd.ID] = true
+			e.mu.Unlock()
 			extra += fmt.Sprintf(" 與缺陷知識庫中的舊案例相似：「%s」（根因：%s）。上次只修了表面嗎？", clip(dd.Symptom, 60), clip(dd.Cause, 60))
 		}
 	}

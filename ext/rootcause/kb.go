@@ -2,6 +2,7 @@ package rootcause
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"math"
 	"os"
@@ -33,8 +34,9 @@ type Defect struct {
 	Module       string    `json:"module,omitempty"`
 	Tags         []string  `json:"tags,omitempty"`
 	Depth        int       `json:"depth"`
-	FixKind      string    `json:"fixKind"`           // "root_fix" | "symptom_patch"
-	Skeptic      string    `json:"skeptic,omitempty"` // verdict of the cross-model audit
+	FixKind      string    `json:"fixKind"`            // "root_fix" | "symptom_patch"
+	Skeptic      string    `json:"skeptic,omitempty"`  // verdict of the cross-model audit
+	Archived     bool      `json:"archived,omitempty"` // hidden from the list and from recurrence matching
 }
 
 // Hit is a search result.
@@ -94,6 +96,51 @@ func (k *KB) Add(d Defect) error {
 	}
 	k.items = append(k.items, d)
 	return nil
+}
+
+// Update changes one entry in place and rewrites the file.
+func (k *KB) Update(id model.ID, fn func(*Defect)) (Defect, bool, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.load()
+	for i := range k.items {
+		if k.items[i].ID == id {
+			fn(&k.items[i])
+			return k.items[i], true, k.rewriteLocked()
+		}
+	}
+	return Defect{}, false, nil
+}
+
+// Remove deletes one entry and rewrites the file.
+func (k *KB) Remove(id model.ID) (bool, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.load()
+	for i := range k.items {
+		if k.items[i].ID == id {
+			k.items = append(k.items[:i:i], k.items[i+1:]...)
+			return true, k.rewriteLocked()
+		}
+	}
+	return false, nil
+}
+
+// rewriteLocked writes every entry to a temp file and renames it over the KB.
+func (k *KB) rewriteLocked() error {
+	if err := os.MkdirAll(filepath.Dir(k.path), 0o755); err != nil {
+		return err
+	}
+	var buf bytes.Buffer
+	for _, d := range k.items {
+		b, _ := json.Marshal(d)
+		buf.Write(append(b, '\n'))
+	}
+	tmp := k.path + ".tmp"
+	if err := os.WriteFile(tmp, buf.Bytes(), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, k.path)
 }
 
 // All returns a copy of every entry, oldest first.
@@ -183,7 +230,13 @@ func (k *KB) Search(query string, limit int) []Hit {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.load()
-	return bm25(k.items, query, limit)
+	live := make([]Defect, 0, len(k.items))
+	for _, d := range k.items {
+		if !d.Archived {
+			live = append(live, d)
+		}
+	}
+	return bm25(live, query, limit)
 }
 
 func bm25(items []Defect, query string, limit int) []Hit {

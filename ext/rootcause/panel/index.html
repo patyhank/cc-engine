@@ -8,7 +8,7 @@ header{display:flex;gap:8px;align-items:center;padding:8px;margin-bottom:4px;bac
 header input{flex:1;min-width:0;background:var(--term);color:var(--text);border:1px solid var(--line2);border-radius:4px;padding:4px 8px;font:inherit}
 header input:focus{outline:none;border-color:var(--accent)}
 button{background:var(--surface);color:var(--text);border:1px solid var(--line2);border-radius:4px;padding:4px 10px;font:inherit;cursor:pointer;white-space:nowrap}
-button:hover{background:var(--flyout)}button.primary{border-color:var(--accent);color:var(--accent)}button.sm{padding:2px 8px;font-size:11px}
+button:hover{background:var(--flyout)}button.primary{border-color:var(--accent);color:var(--accent)}button.sm{padding:2px 8px;font-size:11px}button.danger{border-color:#e5534b;color:#e5534b}
 h2{margin:16px 2px 6px;font-size:11px;color:var(--dim);font-weight:600;letter-spacing:.04em}
 .card{margin:0 0 8px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:4px}
 .card.active{border-color:var(--accent)}
@@ -230,7 +230,7 @@ $("reminders").addEventListener("click", async e => {
 });
 
 /* ---------- defect KB: list / detail / dashboard ---------- */
-let defects = [], flt = {q:"", layer:"", tag:""}, ranked = null, detailId = "", openNodes = new Set(), dashOpen = false;
+let defects = [], showArchived = false, flt = {q:"", layer:"", tag:""}, ranked = null, detailId = "", openNodes = new Set(), dashOpen = false;
 const fileRe = /[\w.\/-]+\.(?:rs|go|md|js|ts|tsx|html|json|py|yml|toml)(?::\d+)?/g;
 const idRe = /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b|\b[A-Z][A-Za-z]+\.[a-z][A-Za-z]+\b/g;
 function inline(s){
@@ -301,7 +301,7 @@ function related(d){
 function renderDetail(d){
   const w = splitWhy(d), hits = DEFENSES.filter(([,re])=>re.test(w.main));
   const rel = related(d);
-  $("detail").innerHTML = '<div class="dbar"><button id="back" class="sm">← 返回</button><span class="ti" title="'+esc(d.symptom)+'">'+esc(headline(d.symptom))+'</span><button class="sm" id="expall">展開全部</button><button class="sm" id="cpmd" title="複製成 Markdown">複製</button></div>'+
+  $("detail").innerHTML = '<div class="dbar"><button id="back" class="sm">← 返回</button><span class="ti" title="'+esc(d.symptom)+'">'+esc(headline(d.symptom))+'</span><button class="sm" id="expall">展開全部</button><button class="sm" id="cpmd" title="複製成 Markdown">複製</button><button class="sm" id="darch" title="封存後不再顯示在列表，也不會再被拿來比對復發">'+(d.archived?"取消封存":"封存")+'</button><button class="sm" id="ddel" title="永久刪除這筆紀錄">刪除</button></div>'+
   '<div class="dwrap"><h1>'+esc(headline(d.symptom)||d.symptom)+'</h1><div class="sub"><span class="chip b-acc">L'+d.depth+'</span>'+fixBadge(d)+'<span>'+fmtDate(d.time)+'</span>'+(d.module?'<span class="chip mono" title="'+esc(d.module)+'">'+esc(midTrunc(d.module,36))+'</span>':'')+'</div>'+
   section("因果鏈", chainHtml(defectNodes(d)), '<span class="dim small" style="font-weight:400;margin-left:8px">點節點展開</span>')+
   section("為什麼沒被擋下",
@@ -353,14 +353,15 @@ function renderFilters(){
 }
 function renderDefects(list){
   if (list) { defects = list.map(x=>x.defect||x); ranked=null; }
-  const vis = (ranked||defects.slice().reverse()).filter(matches);
-  $("dh").innerHTML = (ranked?"搜尋結果":"缺陷知識庫")+' <span class="dim">'+vis.length+(vis.length!==defects.length?" / "+defects.length:"")+'</span>'+(defects.length?'<span class="dtoggle" id="dtog">'+(dashOpen?"收合總覽":"總覽")+'</span>':"");
+  const nArch = defects.filter(d=>d.archived).length;
+  const vis = (ranked||defects.slice().reverse()).filter(d=>showArchived||!d.archived).filter(matches);
+  $("dh").innerHTML = (ranked?"搜尋結果":"缺陷知識庫")+' <span class="dim">'+vis.length+(vis.length!==defects.length?" / "+defects.length:"")+'</span>'+(defects.length?'<span class="dtoggle" id="dtog">'+(dashOpen?"收合總覽":"總覽")+'</span>':"")+(nArch?'<span class="dtoggle" id="atog">'+(showArchived?"隱藏已封存":"已封存 "+nArch)+'</span>':"");
   $("dh").style.display="flex";$("dh").style.gap="6px";
   let dash=$("dash"); if(!dash){ dash=document.createElement("div"); dash.id="dash"; dash.className="dash"; $("dh").after(dash); }
   dash.innerHTML = dashHtml(); dash.classList.toggle("open", dashOpen);
   renderFilters();
   $("defects").innerHTML = vis.length ? vis.map(d=>{ const tg=d.tags||[];
-    return '<div class="drow" data-open="'+esc(d.id)+'" role="button" tabindex="0"><div class="ti" title="'+esc(d.symptom.slice(0,300))+'">'+esc(headline(d.symptom)||d.symptom)+'</div><div class="meta"><span>'+fmtDate(d.time)+'</span>'+(d.module?'<span class="sep">·</span><span class="mono" title="'+esc(d.module)+'">'+esc(shortMod(d.module))+'</span>':"")+'<span class="chip b-acc">L'+d.depth+'</span>'+fixBadge(d)+tg.slice(0,3).map(t=>'<span class="chip">'+esc(t)+'</span>').join("")+(tg.length>3?'<span class="dim">+'+(tg.length-3)+'</span>':"")+'</div></div>'; }).join("")
+    return '<div class="drow" data-open="'+esc(d.id)+'" role="button" tabindex="0"><div class="ti" title="'+esc(d.symptom.slice(0,300))+'">'+esc(headline(d.symptom)||d.symptom)+'</div><div class="meta"><span>'+fmtDate(d.time)+'</span>'+(d.module?'<span class="sep">·</span><span class="mono" title="'+esc(d.module)+'">'+esc(shortMod(d.module))+'</span>':"")+'<span class="chip b-acc">L'+d.depth+'</span>'+fixBadge(d)+(d.archived?'<span class="chip">已封存</span>':"")+tg.slice(0,3).map(t=>'<span class="chip">'+esc(t)+'</span>').join("")+(tg.length>3?'<span class="dim">+'+(tg.length-3)+'</span>':"")+'</div></div>'; }).join("")
     : '<div class="empty">'+(defects.length?"沒有符合的缺陷。":"缺陷知識庫還沒有資料。分析完成並呼叫 rootcause_record 後會出現在這裡。")+'</div>';
 }
 document.addEventListener("click", e => {
@@ -369,6 +370,10 @@ document.addEventListener("click", e => {
   if (t.closest("#expall")) { const d=defects.find(x=>x.id===detailId); const ns=defectNodes(d).filter(n=>n.state==="done"); const all=ns.every(n=>openNodes.has(n.key)); ns.forEach(n=>all?openNodes.delete(n.key):openNodes.add(n.key)); return renderDetail(d); }
   if (t.closest("#cpmd")) { const d=defects.find(x=>x.id===detailId); navigator.clipboard&&navigator.clipboard.writeText(toMarkdown(d)).then(()=>toast("已複製 Markdown"),()=>toast("無法複製")); return; }
   if (t.closest("#dtog")) { dashOpen=!dashOpen; return renderDefects(); }
+  if (t.closest("#atog")) { showArchived=!showArchived; return renderDefects(); }
+  if (t.closest("#darch")) { const d=defects.find(x=>x.id===detailId); call("defect.archive",{id:d.id, archived:!d.archived}).then(()=>{ toast(d.archived?"已取消封存":"已封存"); closeDetail(); refresh(); }, err=>toast("失敗："+(err&&err.message||err))); return; }
+  if (t.closest("#ddel")) { const b=t.closest("#ddel"); if(!b.dataset.armed){ b.dataset.armed="1"; b.textContent="確定刪除？"; b.classList.add("danger"); setTimeout(()=>{ if(b.isConnected){ delete b.dataset.armed; b.textContent="刪除"; b.classList.remove("danger"); } },3000); return; }
+    call("defect.delete",{id:detailId}).then(()=>{ toast("已刪除"); closeDetail(); refresh(); }, err=>toast("失敗："+(err&&err.message||err))); return; }
   const c=t.closest("[data-copy]"); if(c){ navigator.clipboard&&navigator.clipboard.writeText(c.dataset.copy).then(()=>toast("已複製路徑"),()=>{}); return; }
   const f=t.closest("[data-f]"); if(f){ flt[f.dataset.f]=flt[f.dataset.f]===f.dataset.v?"":f.dataset.v; return renderDefects(); }
   const h=t.closest(".node-h[data-node]"); if(h){ const n=h.parentNode, k=n.dataset.key; n.classList.toggle("open"); n.classList.contains("open")?openNodes.add(k):openNodes.delete(k); return; }

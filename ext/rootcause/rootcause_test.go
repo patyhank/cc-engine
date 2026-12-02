@@ -449,3 +449,24 @@ func TestRecurrenceNeedsRealOverlap(t *testing.T) {
 		t.Fatal("same symptom should match")
 	}
 }
+
+func TestKBArchiveAndRemove(t *testing.T) {
+	kb := OpenKB(t.TempDir())
+	_ = kb.Add(Defect{ID: "d1", Symptom: "登出 token 失效"})
+	_ = kb.Add(Defect{ID: "d2", Symptom: "登出 token 失效 again"})
+	if _, ok, err := kb.Update("d1", func(d *Defect) { d.Archived = true }); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	for _, h := range kb.Search("登出 token", 5) {
+		if h.Defect.ID == "d1" {
+			t.Fatal("archived defect still searchable")
+		}
+	}
+	if ok, err := kb.Remove("d2"); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	re := OpenKB(filepath.Dir(kb.path)).All()
+	if len(re) != 1 || re[0].ID != "d1" || !re[0].Archived {
+		t.Fatalf("reloaded = %+v", re)
+	}
+}
