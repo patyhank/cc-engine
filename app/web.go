@@ -43,8 +43,18 @@ func newFrontend(ext extAssets) fs.FS {
 // extFile resolves an ext/... path to the extension's asset.
 func (f *frontend) extFile(name string) (fs.File, error) {
 	parts := strings.SplitN(strings.TrimPrefix(name, "ext/"), "/", 4)
-	if f.ext == nil || len(parts) < 4 {
+	if f.ext == nil || len(parts) < 3 {
 		return nil, fs.ErrNotExist
+	}
+	// http.FileServer redirects ".../index.html" to the directory and then
+	// opens "<dir>/index.html": answer the directory itself so that works.
+	if len(parts) == 3 || parts[3] == "" {
+		dir := strings.TrimSuffix(name, "/")
+		data, ok := f.ext.Asset(parts[0], parts[1], parts[2], "index.html")
+		if !ok {
+			return nil, fs.ErrNotExist
+		}
+		return fstest.MapFS{dir + "/index.html": &fstest.MapFile{Data: data}}.Open(dir)
 	}
 	data, ok := f.ext.Asset(parts[0], parts[1], parts[2], parts[3])
 	if !ok {
