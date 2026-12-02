@@ -30,15 +30,100 @@ h2{margin:16px 2px 6px;font-size:11px;color:var(--dim);font-weight:600;letter-sp
 .steps .lt{overflow-wrap:anywhere;white-space:pre-wrap}.steps .ev{margin:2px 0 0;color:var(--muted)}
 .steps .ev div{padding-left:10px;text-indent:-10px}.steps .ev div:before{content:"· "}
 .kv{margin-top:4px}
+
+body{font-size:13px;line-height:1.55}
+.chip{display:inline-block;max-width:100%;padding:0 6px;border-radius:3px;background:var(--flyout);color:var(--muted);font-size:11px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+.chip.mono{font-family:var(--font-mono,"Cascadia Mono",Consolas,monospace);color:#cfcfcf;background:#262626;border:1px solid var(--line)}
+.chip.file{cursor:pointer;color:var(--accent);max-width:100%}.chip.file:hover{background:#1f3140}
+.chip.b-ok{color:var(--ok);background:#1f3320}.chip.b-warn{color:var(--warn);background:#3a3220}.chip.b-acc{color:var(--accent);background:#17303d}.chip.hyp{color:var(--warn);background:#3a3220;font-weight:600}
+.chip.btn{cursor:pointer;border:1px solid transparent}.chip.btn:hover{background:var(--line2)}.chip.btn.on{border-color:var(--accent);color:var(--accent);background:#17303d}
+.chips{display:flex;flex-wrap:wrap;gap:4px 4px;align-items:center}
+.sec-h{margin:16px 2px 6px;font-size:11px;color:var(--dim);font-weight:600;letter-spacing:.04em;display:flex;gap:8px;align-items:center}.sec-h .grow{height:1px;background:var(--line);flex:1}
+.rem{padding:6px 10px;margin:0 0 6px;background:var(--surface);border:1px solid var(--line);border-radius:4px}.rem .t{overflow-wrap:anywhere;color:var(--muted)}
+.dl{display:flex;flex-direction:column;gap:2px}
+.drow{padding:8px 10px;background:var(--surface);border:1px solid var(--line);border-radius:4px;cursor:pointer}
+.drow:hover{background:var(--flyout)}
+.drow .ti{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drow .meta{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:3px;color:var(--dim);font-size:11px;line-height:18px}
+.drow .meta .sep{opacity:.5}
+.filters{margin:8px 0 8px}.filters .chips{margin-bottom:4px}
+#detail{display:none}
+.dbar{position:sticky;top:0;z-index:2;display:flex;gap:8px;align-items:center;margin:-12px -14px 12px;padding:8px 14px;background:var(--chrome);border-bottom:1px solid var(--line)}
+.dbar .ti{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+.dwrap{max-width:760px;margin:0 auto}
+.dwrap h1{margin:0 0 8px;font-size:15px;line-height:1.4;font-weight:600;overflow-wrap:anywhere}
+.dwrap .sub{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;color:var(--dim);font-size:11px;margin-bottom:6px}
+.dwrap h3{margin:20px 0 8px;font-size:12px;font-weight:600;color:var(--text)}
+.dwrap p{margin:0 0 8px;overflow-wrap:break-word}
+.dwrap ul,.dwrap ol{margin:0 0 8px;padding-left:20px}.dwrap li{margin:0 0 6px;padding-left:2px;overflow-wrap:break-word}.dwrap li::marker{color:var(--dim)}
+.dwrap .sec p:last-child,.dwrap .sec ul:last-child,.dwrap .sec ol:last-child{margin-bottom:0}
+.dstep{position:relative;padding:0 0 18px 26px}
+.dstep:before{content:"";position:absolute;left:5px;top:5px;width:9px;height:9px;border-radius:50%;background:var(--accent)}
+.dstep:after{content:"";position:absolute;left:9px;top:18px;bottom:2px;width:1px;background:var(--line2)}
+.dstep:last-child:after{display:none}
+.dstep .sh{display:flex;gap:6px;align-items:center;margin-bottom:4px}.dstep .sh b{font-size:12px}.dstep .sh .lv{color:var(--accent);font-family:var(--font-mono,"Cascadia Mono",Consolas,monospace);font-size:11px}
+.dwrap code{padding:0 4px;border-radius:3px;background:#262626;border:1px solid var(--line)}
+.muted2{color:var(--muted)}
+.small{font-size:11px}
+.toast{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);background:var(--flyout);border:1px solid var(--line2);border-radius:4px;padding:4px 10px;font-size:11px;display:none}
+
+.chain{display:flex;flex-direction:column;align-items:stretch;margin:8px 0 2px}
+.node{border:1px solid var(--line2);border-radius:4px;background:var(--surface);overflow:hidden}
+.node.hyp{border-style:dashed;border-color:var(--warn)}
+.node.next{border-color:var(--accent);border-style:dashed}.node.wait{opacity:.55;border-style:dashed}
+.node-h{display:flex;gap:8px;align-items:center;padding:7px 10px;cursor:pointer;min-height:32px}
+.node-h:hover{background:var(--flyout)}
+.node .lv{flex:none;font:600 11px var(--font-mono,"Cascadia Mono",Consolas,monospace);color:var(--accent);min-width:20px}
+.node.hyp .lv{color:var(--warn)}
+.node .nm{flex:none;color:var(--dim);font-size:11px}
+.node .hl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.node .evd{flex:none;display:inline-flex;gap:3px;align-items:center;color:var(--ok);font-size:11px}
+.node .evd:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.node .chev{flex:none;color:var(--dim);transition:transform .12s}.node.open .chev{transform:rotate(90deg)}
+.node-b{display:none;padding:2px 12px 10px 12px;border-top:1px solid var(--line)}
+.node.open .node-b{display:block;padding-top:8px}
+.node-b p{margin:0 0 8px}.node-b ul,.node-b ol{margin:0 0 8px;padding-left:20px}.node-b li{margin:0 0 5px}
+.node-b .evl{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.arrow{display:block;margin:0 auto;height:16px;width:14px}
+.shields{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px}
+.shield{display:flex;flex-direction:column;align-items:center;gap:2px;width:52px;font-size:11px;color:var(--dim)}
+.shield.miss{color:var(--err)}.shield svg{width:28px;height:32px}
+.dash{display:none;margin:6px 0 4px}.dash.open{display:block}
+.dash-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.dcard{padding:8px 10px;background:var(--surface);border:1px solid var(--line);border-radius:4px;min-width:0}
+.dcard h4{margin:0 0 6px;font-size:11px;font-weight:600;color:var(--dim)}
+.bar{display:flex;align-items:center;gap:6px;margin:2px 0;font-size:11px}
+.bar .bl{flex:none;width:64px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+.bar .bt{flex:1;height:8px;background:#262626;border-radius:2px;overflow:hidden}.bar .bt i{display:block;height:100%;background:var(--accent);border-radius:2px}
+.bar .bn{flex:none;width:18px;text-align:right;color:var(--dim)}
+.donut{display:flex;gap:10px;align-items:center}.donut .lg{font-size:11px;line-height:1.7}
+.rel{display:flex;flex-direction:column;gap:4px}.rel .drow{padding:6px 10px}
+.dtoggle{margin-left:auto;font-weight:400;cursor:pointer;color:var(--accent)}
 </style><link rel="stylesheet" href="/fonts/fonts.css">
 </head><body>
-<header><input id="q" placeholder="搜尋缺陷知識庫（症狀、根因、標籤、檔案）"><button id="go">搜尋</button><button id="rca" class="primary" title="對目前工作階段開始根因分析">根因分析</button></header>
+<div id="main">
+<header><input id="q" placeholder="搜尋缺陷知識庫（症狀、根因、標籤、檔案）"><button id="go" title="以相關度排序搜尋">搜尋</button><button id="rca" class="primary" title="對目前工作階段開始根因分析">根因分析</button></header>
 <h2>進行中的分析</h2><div id="runs"></div>
 <h2>提醒</h2><div id="reminders"></div>
-<h2 id="dh">缺陷知識庫</h2><div id="defects"></div>
+<h2 id="dh">缺陷知識庫</h2><div class="filters" id="filters"></div><div id="defects" class="dl"></div>
+</div>
+<div id="detail"></div><div class="toast" id="toast"></div>
 <script>
 /* iframes get no bridge from the host: borrow the (same-origin) parent's. */
 if(!window.mygo){try{if(window.parent!==window&&window.parent.mygo)window.mygo=window.parent.mygo}catch(e){}}
+const MOCK_DEFECTS = [
+ {id:"d-3",time:"2026-12-02T22:51:56+08:00",symptom:"自動建造溫室時：(1) 耕地鋤好後、放水前就變回泥土，種子種不下去，機器人一直回頭重鋤；(2) 南瓜莖種在活塞旁邊，果實先長出來占住活塞那格，藍圖蓋不對。使用者 2026-12-02 回報，已追這類問題數天。",
+  fixSummary:"在規劃器（example-crates/planner/src/schedule/plan.rs）把「放好後會隨時間自己變化的方塊」納入依賴圖：新增 grows_into 與 add_growth_edges，用 Hard 邊讓植物排在藍圖要放方塊的鄰格之後；schedule_cells 加 chains_after，讓耕地上的作物緊接在耕地之後。補表格測試 growing_plants_wait_for_neighbors。",
+  cause:"L1 直接原因：(1) 排程把耕地與上面的作物分在不同材料批（pick_next_indexed 優先手上材料），水源又被 builder.rs:1092 water.hold 延後到累積 27 格才倒；耕地在「沒水、上面沒作物」的狀態停留很久。(2) plan.rs add_cell_soft_edges 把 melon_stem 當成活塞的前置，產生 stem→piston 的 Soft 邊。 [HYPOTHESIS] 事故現場（玩家藍圖、任務時間軸、randomTickSpeed）拿不到：回報附件讀不回來，L1 與本次事故的對應是依程式碼路徑推出。",
+  mechanism:"L2 機制：規劃器的依賴圖只表達「放置當下的物理前置」，假設方塊放好之後是靜態的。原版隨機刻會改變世界：FarmBlock.randomTick 在附近 4 格沒水時把耕地變回泥土（平均約 68 秒）；StemBlock 長到 age 7 會往隨機水平鄰格長出果實。排程與執行的時間差讓這些變化在下一個相關步驟之前發生。證據：測試第一次加入成長邊仍失敗，原因是 stem→piston 軟邊與新邊成環。",
+  whyPossible:"L3 成因：(a) 依賴圖沒有「時間／隨機刻」維度，EdgeKind 只有 Hard/Soft/Learned；(b) redstone_rank 把所有非紅石方塊歸為 Structure，植物也被當地基；(c) 耕地退化被當成正常現象，由驗證修補收尾，文件把症狀修補寫成規格；(d) 效能優化拉長了耕地到作物的時間差。",
+  whyNotCaught:"(a) bot-sim 沒有隨機刻，模擬裡耕地永遠不會變回泥土；(b) 既有測試 crops_come_after_farmland_below 只驗先後，沒驗「緊接」；(c) simulate_schedule 只檢查支撐與重力；(d) PaletteEntry 沒有表達「會變化」的欄位，review 看不到遺漏。 回應質疑：(1) 成長邊改為 Hard，不再被 drop_soft_cycles 丟棄；Hard 成環時由最低 Y 破環，實務上不會成環。(2) chains_after 保證的是排程相鄰；builder 的耕地批次最多 14 格，時間差是秒級，遠小於退化平均時間，是已知且刻意接受的界限。(3) 區塊卸載後恢復等情況屬驗證修補範圍。 質疑者（兩輪）仍不接受：缺現場時間軸，L1 與本次事故的對應僅 [HYPOTHESIS]；種子不足、保護插件取消等替代解釋未排除。",
+  siblings:["[已修] 甘蔗、仙人掌、竹子往上長，垂泣藤往下長，會占住藍圖上下那格（plan.rs grows_into 一起處理）","[已修] 小麥、胡蘿蔔等作物的耕地退化（chains_after 一起處理）","[HYPOTHESIS 未修] 珊瑚扇放好後沒水會死掉變 dead_*，同樣受 water.hold 延後影響","[HYPOTHESIS 未修] 混凝土粉末在水被延後倒時變成混凝土"],
+  prevention:"L4：(1) 規劃器新增 grows_into / keeps_farmland 屬性與 add_growth_edges、chains_after，同類植物一次全列。(2) 回歸測試 growing_plants_wait_for_neighbors（瓜莖+活塞+玻璃、小麥、甘蔗），驗證鄰格先放、作物緊接耕地。(3) 文件把「耕地會變回泥土」從規格改成例外情況。後續建議：bot-sim 加入隨機刻，把 water.hold 與「需要水才能放」的方塊納入依賴圖。",
+  files:["example-crates/planner/src/schedule/plan.rs","docs/structure.md","server/assistant/knowledge/70-other-tasks.md","server/assistant/guide/build.md"],
+  module:"example-crates/planner/src/schedule",tags:["structure","planner","farmland","melon","random-tick","redstone-order","temporal-state"],depth:4,fixKind:"root_fix"},
+ {id:"d-2",time:"2026-12-01T10:12:00+08:00",symptom:"併發登出時偶發 401",cause:"L1 直接原因：token 刷新沒有鎖，兩個請求同時刷新時後者拿到已失效的 refresh token。",whyNotCaught:"(1) 單元測試都是序列呼叫；(2) 沒有併發整合測試。",prevention:"L4：刷新改為 single-flight，加併發測試。",files:["src/auth/refresh.ts"],module:"src/auth",tags:["race","auth"],depth:3,fixKind:"root_fix"},
+ {id:"d-1",time:"2026-11-28T09:00:00+08:00",symptom:"大檔上傳在 100MB 以上失敗",cause:"L1 直接原因：反向代理 body size 上限預設 100MB。",fixSummary:"調高上限並在前端先檢查大小。",module:"deploy",tags:["upload","config"],depth:1,fixKind:"symptom_patch"}];
 const mock = !window.mygo;
 const bridge = mock ? {
   call: async (n, m, a) => {
@@ -48,7 +133,7 @@ const bridge = mock ? {
         {level:"L0",text:"併發登出時偶發 401",evidence:["log: 401 at 12:00:03"]},{level:"L1",text:"token 刷新沒有鎖 [HYPOTHESIS]",hypothesis:true}]},
       {id:"rc-0",session:"s-2",title:"上傳",symptom:"大檔上傳失敗",status:"recorded",started:new Date(Date.now()-900000).toISOString(),updated:new Date(Date.now()-600000).toISOString(),ended:new Date(Date.now()-600000).toISOString(),depth:"L4 系統性預防",meetsDepth:true,layers:[{level:"L0",text:"大檔上傳失敗",evidence:["repro"]}]}],
       reminders:[{time:new Date().toISOString(),session:"s-1",reason:"surface_patch",text:"**根因提醒**　這次修改看起來像表面修補：吞掉例外 ×1。"}],
-      defects:[{id:"d-1",symptom:"併發登出時偶發 401",cause:"token 刷新沒有鎖",fixKind:"root_fix",depth:3,tags:["race"],module:"auth",time:new Date().toISOString()}]};
+      defects:MOCK_DEFECTS};
     return [];
   }, on: () => {}
 } : window.mygo;
@@ -63,19 +148,12 @@ const active = r => r.status !== "recorded" && r.status !== "abandoned";
 function fmtDur(ms){ ms=Math.max(0,Math.floor(ms/1000)); const m=Math.floor(ms/60), s=ms%60; return m>=60 ? Math.floor(m/60)+" 小時 "+(m%60)+" 分" : m>0 ? m+" 分 "+s+" 秒" : s+" 秒"; }
 function elapsed(r){ const end = active(r) ? Date.now() : new Date(r.ended && r.ended.indexOf("0001")!==0 ? r.ended : r.updated).getTime(); return fmtDur(end - new Date(r.started).getTime()); }
 function stepper(r){
-  const by = {}; (r.layers||[]).forEach(l => by[l.level] = l);
-  let nextSet = false;
-  return '<ul class="steps">' + LAYERS.map(([k,name]) => {
-    const l = by[k]; let cls = "";
-    if (l) cls = "done"; else if (!nextSet && active(r)) { cls = "next"; nextSet = true; }
-    let body = '<b>'+k+' '+name+'</b>';
-    if (l) {
-      const ev = l.evidence||[];
-      body += ' '+(ev.length?'<span class="tag ev">證據 '+ev.length+'</span>':'')+(l.hypothesis?'<span class="tag hyp">[HYPOTHESIS]</span>':'')+
-        '<div class="lt">'+esc(l.text)+'</div>'+(ev.length?'<div class="ev">'+ev.map(x=>'<div>'+esc(x)+'</div>').join("")+'</div>':'');
-    } else if (cls==="next") body += ' <span class="dim">等待 agent 回報…</span>';
-    return '<li class="'+cls+'">'+body+'</li>';
-  }).join("") + '</ul>';
+  const by = {}; (r.layers||[]).forEach(l => by[l.level] = l); let nextSet = false;
+  return chainHtml(LAYERS.map(([k,name]) => { const l = by[k];
+    if (l) { const ev = l.evidence||[]; const body = rich(stripLv(l.text)) + (ev.length?'<div class="evl">'+ev.map(x=>'<span class="chip mono" title="'+esc(x)+'">'+esc(x)+'</span>').join("")+'</div>':"");
+      return {key:r.id+k, level:k, name, state:"done", head:headline(l.text)||name, hyp:!!l.hypothesis||/\[HYPOTHESIS/.test(l.text), ev:ev.length, body}; }
+    let st = "wait"; if (!nextSet && active(r)) { st="next"; nextSet=true; }
+    return {key:r.id+k, level:k, name, state:st, head:""}; }));
 }
 function renderRuns(){
   const list = runs.slice().sort((a,b)=> (active(b)-active(a)) || (new Date(b.started)-new Date(a.started))).slice(0, 15);
@@ -106,24 +184,163 @@ $("runs").onclick = async e => {
 function upsertRun(r){ const i = runs.findIndex(x => x.id === r.id); if (i>=0) runs[i]=r; else runs.push(r); renderRuns(); }
 setInterval(() => { document.querySelectorAll("#runs .card").forEach(c => { const r = runs.find(x => x.id===c.dataset.id); const el = c.querySelector(".el"); if (r && el && active(r)) el.textContent = elapsed(r); }); }, 1000);
 function renderReminders(list){
+  $("reminders").previousElementSibling.style.display=list.length?"":"none";
   $("reminders").innerHTML = list.length ? list.slice().reverse().map(r =>
-    '<div class="card"><div class="row"><span class="warn">'+esc(r.reason)+'</span><span class="dim mono grow">'+esc(r.session)+'</span><span class="dim">'+new Date(r.time).toLocaleTimeString()+'</span></div>'+
-    '<div>'+esc(r.text.replace(/\*\*/g,""))+'</div>'+
-    (r.findings||[]).map(f=>'<div class="muted"><code>'+esc(f.file||"")+'</code> '+esc(f.why)+'</div>').join("")+'</div>').join("")
-    : '<div class="empty">目前沒有提醒</div>';
+    '<div class="rem"><div class="row"><span class="warn">'+esc(r.reason)+'</span><span class="dim mono grow">'+esc(r.session)+'</span><span class="dim">'+new Date(r.time).toLocaleTimeString()+'</span></div>'+
+    '<div class="t">'+esc(r.text.replace(/\*\*/g,""))+'</div>'+(r.findings||[]).map(f=>'<div class="muted small">'+(f.file?fileChip(f.file)+' ':'')+esc(f.why)+'</div>').join("")+'</div>').join("")
+    : '<div class="dim small" style="margin:12px 2px 0">目前沒有提醒</div>';
 }
-function renderDefects(list, title){
-  $("dh").textContent = title || "缺陷知識庫";
-  list = list.map(x => x.defect || x);
-  $("defects").innerHTML = list.length ? list.slice().reverse().map(d =>
-    '<div class="card"><div class="row"><b class="grow">'+esc(d.symptom)+'</b><span class="tag">L'+d.depth+'</span><span class="tag '+(d.fixKind==="root_fix"?"ok":"warn")+'">'+(d.fixKind==="root_fix"?"根本修復":"表面修補")+'</span></div>'+
-    (d.cause?'<div class="muted">根因：'+esc(d.cause)+'</div>':'')+
-    (d.whyNotCaught?'<div class="muted">為什麼沒被擋下：'+esc(d.whyNotCaught)+'</div>':'')+
-    '<div class="row dim">'+(d.module?'<code>'+esc(d.module)+'</code>':'')+(d.tags||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join("")+'</div></div>').join("")
-    : '<div class="empty">缺陷知識庫還沒有資料。分析完成並呼叫 rootcause_record 後會出現在這裡。</div>';
+
+/* ---------- defect KB: list / detail / dashboard ---------- */
+let defects = [], flt = {q:"", layer:"", tag:""}, ranked = null, detailId = "", openNodes = new Set(), dashOpen = false;
+const fileRe = /[\w.\/-]+\.(?:rs|go|md|js|ts|tsx|html|json|py|yml|toml)(?::\d+)?/g;
+const idRe = /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b|\b[A-Z][A-Za-z]+\.[a-z][A-Za-z]+\b/g;
+function inline(s){
+  const st = []; const put = h => "\x00" + (st.push(h)-1) + "\x00";
+  let t = esc(s);
+  t = t.replace(/\x60([^\x60]+)\x60/g, (_,c) => put("<code>"+c+"</code>"));
+  t = t.replace(/\[HYPOTHESIS([^\]]*)\]/g, (_,n) => put('<span class="chip hyp" title="尚未以證據驗證的假設">假設'+(n.trim()?" · "+n.trim():"")+'</span>'));
+  t = t.replace(fileRe, m => put('<span class="chip mono" title="'+m+'">'+m+'</span>'));
+  t = t.replace(idRe, m => put('<span class="chip mono">'+m+'</span>'));
+  t = t.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+  return t.replace(/\x00(\d+)\x00/g, (_,i) => st[+i]);
 }
+function stripLv(s){ return String(s||"").replace(/^\s*L\d(?:\s*[^:：\s]{0,10})?[:：]\s*/, "").trim(); }
+function enumerate(text){
+  const re = /(^|[\s。；;:：，,])(\(\d{1,2}\)|（\d{1,2}）|\([a-e]\))\s*/g; const ms = [...text.matchAll(re)];
+  if (ms.length < 2) return {intro:text.trim(), items:[]};
+  const items = ms.map((m,i) => text.slice(m.index+m[0].length, i+1<ms.length ? ms[i+1].index : text.length).trim().replace(/[；;，,]$/,""));
+  return {intro:text.slice(0, ms[0].index).trim(), items};
+}
+function rich(text){
+  text = String(text||"").trim(); if(!text) return "";
+  const e = enumerate(text), ordered = /\(\d|（\d/.test(text.slice(0,200)), tg = ordered?"ol":"ul";
+  return (e.intro?"<p>"+inline(e.intro)+"</p>":"")+(e.items.length?"<"+tg+">"+e.items.map(i=>"<li>"+inline(i)+"</li>").join("")+"</"+tg+">":"");
+}
+function headline(text){
+  let t = stripLv(text).replace(/^(\(\d{1,2}\)|（\d{1,2}）|\([a-e]\))\s*/,"").replace(/\[HYPOTHESIS[^\]]*\]/g,"").trim();
+  t = t.replace(/(^|[\s：:，,])(\(\d{1,2}\)|（\d{1,2}）|\([a-e]\))\s*/g,"$1").trim().split(/[。；;]|\.\s/)[0].trim(); return t.length>56 ? t.slice(0,55)+"…" : t;
+}
+function midTrunc(p,max){ max=max||40; if(p.length<=max) return p; const seg=p.split("/"); if(seg.length<3) return p.slice(0,max-1)+"…"; let tail=seg.slice(-2).join("/"); if(tail.length>max-8) tail=seg[seg.length-1]; return seg[0]+"/…/"+tail; }
+function fileChip(f){ return '<span class="chip mono file" data-copy="'+esc(f)+'" title="'+esc(f)+'（點擊複製路徑）">'+esc(midTrunc(f))+'</span>'; }
+const fmtDate = t => { const d=new Date(t); if(isNaN(d)) return ""; const y=d.getFullYear()!==new Date().getFullYear()?d.getFullYear()+"-":""; return y+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
+const shortMod = m => (m||"").split("/").slice(-2).join("/");
+const isRoot = d => d.fixKind==="root_fix";
+const fixBadge = d => '<span class="chip '+(isRoot(d)?"b-ok":"b-warn")+'">'+(isRoot(d)?"根本修復":"止血")+'</span>';
+const toast = m => { const t=$("toast"); t.textContent=m; t.style.display="block"; clearTimeout(toast.h); toast.h=setTimeout(()=>t.style.display="none",1400); };
+
+/* shared causal-chain diagram (also used by the live run card) */
+const ARROW = '<svg class="arrow" viewBox="0 0 14 16" aria-hidden="true"><path d="M7 0v12M2.5 8L7 13l4.5-5" fill="none" stroke="#8E8E8E" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function nodeHtml(n){
+  const open = openNodes.has(n.key) && n.state==="done";
+  return '<div class="node '+(n.hyp?"hyp ":"")+(n.state==="done"?"":n.state+" ")+(open?"open":"")+'" data-key="'+esc(n.key)+'">'+
+    '<div class="node-h" '+(n.state==="done"?'data-node="1" role="button" tabindex="0"':'')+'><span class="lv">'+n.level+'</span><span class="nm">'+n.name+'</span>'+
+    '<span class="hl'+(n.state==="done"?"":" dim")+'" title="'+esc(n.head)+'">'+(n.state==="done"?esc(n.head):(n.state==="next"?"等待 agent 回報…":"—"))+'</span>'+
+    (n.hyp?'<span class="chip hyp">假設</span>':'')+(n.ev?'<span class="evd" title="證據 '+n.ev+'">'+n.ev+'</span>':'')+
+    (n.state==="done"?'<span class="chev" aria-hidden="true">▸</span>':'')+'</div>'+
+    (n.state==="done"?'<div class="node-b">'+n.body+'</div>':'')+'</div>';
+}
+const chainHtml = nodes => '<div class="chain">'+nodes.map(nodeHtml).join(ARROW)+'</div>';
+function defectNodes(d){
+  const src = [["L0","症狀",d.symptom],["L1","直接原因",d.cause],["L2","機制",d.mechanism],["L3","成因",d.whyPossible],["L4","系統性預防",d.prevention]];
+  return src.map(([lv,nm,raw]) => { const t=stripLv(raw); if(!t) return {key:d.id+lv,level:lv,name:nm,state:"wait",head:""};
+    return {key:d.id+lv,level:lv,name:nm,state:"done",head:headline(raw)||nm,hyp:/\[HYPOTHESIS/.test(t),ev:(t.match(/證據/g)||[]).length,body:rich(t)}; });
+}
+/* the defence layers that failed to catch it, matched by keyword */
+const DEFENSES = [["測試",/測試|test/i],["型別",/型別|type/i],["Lint",/lint|靜態分析/i],["Review",/review|審查/i],["模擬",/模擬|sim|fake/i],["監控",/監控|告警|alert/i],["文件",/文件|docs?\b|規格/i]];
+function shieldSvg(miss){ return '<svg viewBox="0 0 28 32" aria-hidden="true"><path d="M14 1.5L3 6v8c0 8 5 13 11 16.5C20 27 25 22 25 14V6z" fill="'+(miss?"#3a2226":"#262626")+'" stroke="'+(miss?"#FF99A4":"#5a5a5a")+'" stroke-width="1.5"'+(miss?"":' stroke-dasharray="3 2"')+'/>'+(miss?'<path d="M9.5 11l9 9M18.5 11l-9 9" stroke="#FF99A4" stroke-width="2" stroke-linecap="round"/>':'<path d="M10 16h8" stroke="#5a5a5a" stroke-width="1.5" stroke-linecap="round"/>')+'</svg>'; }
+function splitWhy(d){
+  const w = d.whyNotCaught||""; const i = w.indexOf("回應質疑");
+  const main = i<0 ? w : w.slice(0,i); let resp = "", skep = d.skeptic||"";
+  if (i>=0) { resp = w.slice(i+4).replace(/^[:：]\s*/,""); const j = resp.indexOf("質疑者"); if (j>=0) { skep = (resp.slice(j).replace(/^質疑者[^：:]*[:：]?\s*/,"")+(skep?" "+skep:"")).trim(); resp = resp.slice(0,j); } }
+  return {main:main.trim(), resp:resp.trim(), skep:skep.trim()};
+}
+const section = (h, body, extra) => body ? '<h3>'+h+(extra||"")+'</h3><div class="sec">'+body+'</div>' : "";
+function related(d){
+  return defects.filter(o=>o.id!==d.id).map(o=>{ const st=(o.tags||[]).filter(t=>(d.tags||[]).includes(t)), sf=(o.files||[]).filter(f=>(d.files||[]).includes(f));
+    return {o, st, sf, s:st.length+2*sf.length}; }).filter(x=>x.s>0).sort((a,b)=>b.s-a.s).slice(0,4);
+}
+function renderDetail(d){
+  const w = splitWhy(d), hits = DEFENSES.filter(([,re])=>re.test(w.main));
+  const rel = related(d);
+  $("detail").innerHTML = '<div class="dbar"><button id="back" class="sm">← 返回</button><span class="ti" title="'+esc(d.symptom)+'">'+esc(headline(d.symptom))+'</span><button class="sm" id="expall">展開全部</button><button class="sm" id="cpmd" title="複製成 Markdown">複製</button></div>'+
+  '<div class="dwrap"><h1>'+esc(headline(d.symptom)||d.symptom)+'</h1><div class="sub"><span class="chip b-acc">L'+d.depth+'</span>'+fixBadge(d)+'<span>'+fmtDate(d.time)+'</span>'+(d.module?'<span class="chip mono" title="'+esc(d.module)+'">'+esc(midTrunc(d.module,36))+'</span>':'')+'</div>'+
+  section("因果鏈", chainHtml(defectNodes(d)), '<span class="dim small" style="font-weight:400;margin-left:8px">點節點展開</span>')+
+  section("為什麼沒被擋下",
+    (hits.length?'<div class="shields" role="img" aria-label="沒擋下的防線：'+hits.map(h=>h[0]).join("、")+'">'+DEFENSES.map(([n,re])=>'<div class="shield'+(re.test(w.main)?" miss":"")+'">'+shieldSvg(re.test(w.main))+n+'</div>').join("")+'</div>':"")+rich(w.main))+
+  section("回應質疑", rich(w.resp))+section("質疑者結論", rich(w.skep))+
+  section("修復摘要", rich(d.fixSummary))+
+  (d.siblings&&d.siblings.length?section("同類風險",'<ul>'+d.siblings.map(s=>'<li>'+inline(s).replace(/^\[已修\]/,'<span class="chip b-ok">已修</span>')+'</li>').join("")+'</ul>'):"")+
+  (d.files&&d.files.length?section("相關檔案",'<div class="chips">'+d.files.map(fileChip).join("")+'</div>'):"")+
+  (d.tags&&d.tags.length?section("標籤",'<div class="chips">'+d.tags.map(t=>'<span class="chip">'+esc(t)+'</span>').join("")+'</div>'):"")+
+  (rel.length?section("相關缺陷",'<div class="rel">'+rel.map(x=>'<div class="drow" data-open="'+esc(x.o.id)+'"><div class="ti" title="'+esc(x.o.symptom)+'">'+esc(headline(x.o.symptom))+'</div><div class="meta">'+fmtDate(x.o.time)+x.st.map(t=>'<span class="chip b-acc">'+esc(t)+'</span>').join("")+x.sf.slice(0,2).map(f=>'<span class="chip mono" title="'+esc(f)+'">'+esc(midTrunc(f,28))+'</span>').join("")+'</div></div>').join("")+'</div>'):"")+'</div>';
+}
+function showDetail(id){
+  const d = defects.find(x=>x.id===id); if(!d) return;
+  detailId = id; $("main").style.display="none"; $("detail").style.display="block"; renderDetail(d); scrollTo(0,0);
+}
+function closeDetail(){ detailId=""; $("detail").style.display="none"; $("main").style.display=""; scrollTo(0, closeDetail.y||0); }
+function toMarkdown(d){ const w=splitWhy(d); return "# "+headline(d.symptom)+"\n\n- 日期："+fmtDate(d.time)+"\n- 深度：L"+d.depth+"　"+(isRoot(d)?"根本修復":"止血")+"\n\n## 症狀\n"+d.symptom+"\n\n## 直接原因\n"+stripLv(d.cause)+"\n\n## 機制\n"+stripLv(d.mechanism)+"\n\n## 成因\n"+stripLv(d.whyPossible)+"\n\n## 系統性預防\n"+stripLv(d.prevention)+"\n\n## 為什麼沒被擋下\n"+w.main+"\n\n## 回應質疑\n"+w.resp+"\n\n檔案："+(d.files||[]).join(", ")+"\n標籤："+(d.tags||[]).join(", ")+"\n"; }
+
+/* dashboard */
+function bars(rows, color){ const mx=Math.max(1,...rows.map(r=>r[1])); return rows.length?rows.map(([l,n])=>'<div class="bar"><span class="bl" title="'+esc(l)+'">'+esc(l)+'</span><span class="bt"><i style="width:'+Math.round(n/mx*100)+'%'+(color?";background:"+color:"")+'"></i></span><span class="bn">'+n+'</span></div>').join(""):'<div class="dim small">沒有資料</div>'; }
+function topN(map,n){ return Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0,n); }
+function dashHtml(){
+  if(!defects.length) return "";
+  const lay={}, tags={}, dirs={}; let root=0;
+  defects.forEach(d=>{ lay["L"+d.depth]=(lay["L"+d.depth]||0)+1; if(isRoot(d)) root++; (d.tags||[]).forEach(t=>tags[t]=(tags[t]||0)+1);
+    new Set((d.files||[]).map(f=>f.split("/").slice(0,-1).slice(0,3).join("/")||f)).forEach(x=>dirs[x]=(dirs[x]||0)+1); });
+  const total=defects.length, patch=total-root, R=24, C=2*Math.PI*R;
+  const donut='<svg width="60" height="60" viewBox="0 0 60 60" role="img" aria-label="根本修復 '+root+'，止血 '+patch+'"><circle cx="30" cy="30" r="'+R+'" fill="none" stroke="#F2C661" stroke-width="9"/><circle cx="30" cy="30" r="'+R+'" fill="none" stroke="#6CCB5F" stroke-width="9" stroke-dasharray="'+(C*root/total)+' '+C+'" transform="rotate(-90 30 30)"/><text x="30" y="34" text-anchor="middle" fill="#F3F3F3" font-size="12">'+total+'</text></svg>';
+  const WK=6048e5, now=Date.now(), wk=Array(8).fill(0); defects.forEach(d=>{ const i=7-Math.floor((now-new Date(d.time))/WK); if(i>=0&&i<8) wk[i]++; });
+  const mx=Math.max(1,...wk), pts=wk.map((v,i)=>(4+i*(152/7)).toFixed(1)+","+(40-v/mx*34).toFixed(1));
+  const spark='<svg viewBox="0 0 160 46" width="100%" height="46" role="img" aria-label="近 8 週每週新增缺陷數"><polyline points="'+pts.join(" ")+'" fill="none" stroke="#60CDFF" stroke-width="1.6" stroke-linejoin="round"/>'+wk.map((v,i)=>'<circle cx="'+pts[i].split(",")[0]+'" cy="'+pts[i].split(",")[1]+'" r="2" fill="#60CDFF"><title>'+v+'</title></circle>').join("")+'</svg><div class="dim small">近 8 週 · 共 '+wk.reduce((a,b)=>a+b,0)+' 筆</div>';
+  return '<div class="dash-grid">'+
+   '<div class="dcard"><h4>深度（層）</h4>'+bars(["L1","L2","L3","L4"].map(k=>[k,lay[k]||0]))+'</div>'+
+   '<div class="dcard"><h4>修復類型</h4><div class="donut">'+donut+'<div class="lg"><span class="ok">●</span> 根本修復 '+root+'<br><span class="warn">●</span> 止血 '+patch+'</div></div></div>'+
+   '<div class="dcard"><h4>熱門標籤</h4>'+bars(topN(tags,6))+'</div>'+
+   '<div class="dcard"><h4>每週新增</h4>'+spark+'</div>'+
+   '<div class="dcard"><h4>熱點目錄</h4>'+bars(topN(dirs,5).map(([k,n])=>[midTrunc(k,22),n]),"#F2C661")+'</div></div>';
+}
+function matches(d){
+  if (flt.layer && "L"+d.depth!==flt.layer) return false;
+  if (flt.tag && !(d.tags||[]).includes(flt.tag)) return false;
+  if (flt.q) { const h=[d.symptom,d.cause,d.mechanism,d.whyPossible,d.prevention,d.module,(d.tags||[]).join(" "),(d.files||[]).join(" ")].join("\n").toLowerCase(); if(!flt.q.toLowerCase().split(/\s+/).every(w=>h.includes(w))) return false; }
+  return true;
+}
+function renderFilters(){
+  const lay=[...new Set(defects.map(d=>"L"+d.depth))].sort(), tc={}; defects.forEach(d=>(d.tags||[]).forEach(t=>tc[t]=(tc[t]||0)+1));
+  const chip=(k,v,l)=>'<span class="chip btn'+(flt[k]===v?" on":"")+'" data-f="'+k+'" data-v="'+esc(v)+'">'+esc(l||v)+'</span>';
+  $("filters").innerHTML = defects.length<2 ? "" : '<div class="chips">'+lay.map(l=>chip("layer",l)).join("")+'</div><div class="chips">'+topN(tc,10).map(([t,n])=>chip("tag",t,t+" "+n)).join("")+'</div>';
+}
+function renderDefects(list){
+  if (list) { defects = list.map(x=>x.defect||x); ranked=null; }
+  const vis = (ranked||defects.slice().reverse()).filter(matches);
+  $("dh").innerHTML = (ranked?"搜尋結果":"缺陷知識庫")+' <span class="dim">'+vis.length+(vis.length!==defects.length?" / "+defects.length:"")+'</span>'+(defects.length?'<span class="dtoggle" id="dtog">'+(dashOpen?"收合總覽":"總覽")+'</span>':"");
+  $("dh").style.display="flex";$("dh").style.gap="6px";
+  let dash=$("dash"); if(!dash){ dash=document.createElement("div"); dash.id="dash"; dash.className="dash"; $("dh").after(dash); }
+  dash.innerHTML = dashHtml(); dash.classList.toggle("open", dashOpen);
+  renderFilters();
+  $("defects").innerHTML = vis.length ? vis.map(d=>{ const tg=d.tags||[];
+    return '<div class="drow" data-open="'+esc(d.id)+'" role="button" tabindex="0"><div class="ti" title="'+esc(d.symptom.slice(0,300))+'">'+esc(headline(d.symptom)||d.symptom)+'</div><div class="meta"><span>'+fmtDate(d.time)+'</span>'+(d.module?'<span class="sep">·</span><span class="mono" title="'+esc(d.module)+'">'+esc(shortMod(d.module))+'</span>':"")+'<span class="chip b-acc">L'+d.depth+'</span>'+fixBadge(d)+tg.slice(0,3).map(t=>'<span class="chip">'+esc(t)+'</span>').join("")+(tg.length>3?'<span class="dim">+'+(tg.length-3)+'</span>':"")+'</div></div>'; }).join("")
+    : '<div class="empty">'+(defects.length?"沒有符合的缺陷。":"缺陷知識庫還沒有資料。分析完成並呼叫 rootcause_record 後會出現在這裡。")+'</div>';
+}
+document.addEventListener("click", e => {
+  const t=e.target;
+  if (t.closest("#back")) return closeDetail();
+  if (t.closest("#expall")) { const d=defects.find(x=>x.id===detailId); const ns=defectNodes(d).filter(n=>n.state==="done"); const all=ns.every(n=>openNodes.has(n.key)); ns.forEach(n=>all?openNodes.delete(n.key):openNodes.add(n.key)); return renderDetail(d); }
+  if (t.closest("#cpmd")) { const d=defects.find(x=>x.id===detailId); navigator.clipboard&&navigator.clipboard.writeText(toMarkdown(d)).then(()=>toast("已複製 Markdown"),()=>toast("無法複製")); return; }
+  if (t.closest("#dtog")) { dashOpen=!dashOpen; return renderDefects(); }
+  const c=t.closest("[data-copy]"); if(c){ navigator.clipboard&&navigator.clipboard.writeText(c.dataset.copy).then(()=>toast("已複製路徑"),()=>{}); return; }
+  const f=t.closest("[data-f]"); if(f){ flt[f.dataset.f]=flt[f.dataset.f]===f.dataset.v?"":f.dataset.v; return renderDefects(); }
+  const h=t.closest(".node-h[data-node]"); if(h){ const n=h.parentNode, k=n.dataset.key; n.classList.toggle("open"); n.classList.contains("open")?openNodes.add(k):openNodes.delete(k); return; }
+  const o=t.closest("[data-open]"); if(o){ closeDetail.y=scrollY; return showDetail(o.dataset.open); }
+});
+document.addEventListener("keydown", e => { if(e.key==="Escape"&&detailId) closeDetail(); if((e.key==="Enter"||e.key===" ")&&e.target.matches("[data-open],.node-h")){ e.preventDefault(); e.target.click(); } });
+
 async function refresh(){ const s = await call("state", {}); runs = s.runs||[]; renderRuns(); renderReminders(s.reminders||[]); renderDefects(s.defects||[]); }
-$("go").onclick = async () => { const q=$("q").value.trim(); if(!q) return refresh(); renderDefects(await call("search",{query:q}), "搜尋結果"); };
+$("go").onclick = async () => { const q=$("q").value.trim(); if(!q){ ranked=null; return renderDefects(); } const hits=await call("search",{query:q}); ranked=(hits||[]).map(x=>x.defect||x); flt.q=""; renderDefects(); };
+$("q").oninput = () => { ranked=null; flt.q=$("q").value.trim(); renderDefects(); };
 $("q").onkeydown = e => { if(e.key==="Enter") $("go").click(); };
 $("rca").onclick = () => call("start", {session: mySession()}).then(res => { if(res&&res.runs){ runs=res.runs; renderRuns(); } }).catch(e=>alert(e.message||e));
 bridge.on("cce.ext", p => { const m = p && p.ext==="ext.rootcause" ? p.msg : null; if(!m) return;
