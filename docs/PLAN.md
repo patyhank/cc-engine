@@ -167,6 +167,17 @@
   - 授權請求：輸入區上方的列，Ctrl+Enter 允許、Esc 拒絕；Alt+J 跳到下一個待授權。
   - 合併 worktree 的對話框。
   - 擴充自己的命令，例如 Ctrl+Shift+K 開議會、Ctrl+Shift+R 追根因。
+- **輸入區（Composer）**：
+  - 預設是「編寫」模式：多行輸入，送出時用 bracketed paste 貼進 agent 的終端機；agent 忙碌時排入佇列。另一個模式「終端機」（Ctrl+\`）是原生 TUI。
+  - 輸入區可以拉高或放大，上方有幾行終端機即時尾巴。
+  - 用 @ 可以引用檔案、session、成品。
+- **貼圖片**：
+  - Ctrl+V 或拖放都可以。圖片存到 ~/.cce/attachments/<session>/，再依各 agent 的方式帶入：
+    - Claude 和 Grok 帶入路徑。
+    - codex 用 -i。
+    - opencode 用 -f。
+  - 互動模式時，終端機的 OnPaste 會攔下圖片，存檔後改貼路徑。
+  - 交接卡片和追加指示也都可以貼圖。
 - **送出對象選擇器**：所有「交給 agent」的動作都是 split button，主按鈕照上次的選擇送出，旁邊的 ▾（Alt+↓）可以改選。適用於送回、請某 agent 根治、批次委派、試跑 skill、議會定案送回。
   - 送到哪裡：送到現有 session，或開新 session。
   - 開新 session 時可以選 agent 和模型，模型清單讀自各家 CLI 的 models 指令。
@@ -184,6 +195,23 @@
 | **MCP 工具**（主要） | 任何 agent 都能呼叫 delegate / council / skills | cc-engine.exe mcp（轉接口），stdio JSON-RPC 自己寫（只需要 initialize、tools/list、tools/call），透過各家 mcp add 註冊 |
 | **Hooks / Mods**（觀測＋狀態） | 回報狀態、擷取最後回覆、記錄 skill 使用、注入上下文 | cc-engine.exe hook <agent> <event>（轉接口），從 stdin 讀 JSON 後轉給 GUI；OpenCode 用一支 JS 外掛 spawn 它 |
 | **終端注入** | 把任務丟給「看得見的」互動 agent | app 對該 pane 的 PTY 做 Send/Paste（使用者正在打字時先排隊） |
+
+### 2.1.5 委派的順序：agent 發起，帶 context 交接
+1. 使用者在輸入區打字。
+2. agent 偵測到問題，判斷該分出去。它呼叫 MCP 的 delegate，附上**交接包**：
+   - 任務、完成條件
+   - 對話摘要
+   - 相關檔案或行號範圍、log 片段
+   - 成品
+   - 建議的對象和模型、是否開 worktree
+3. 輸出區出現**交接卡片**。預設倒數幾秒後送出（可以設定）；**使用者一開始補充，倒數就暫停**。
+   - 補充可以是文字或圖片。
+   - 可以改對象和模型（分割按鈕）。
+   - 可以選「我自己來」或取消。
+4. 送出後，子任務在任務樹上追蹤。之後隨時可以對它**追加指示**：
+   - 預設排入佇列，等 agent 閒置時才送出（借用 herdr 的 draft_wait）。
+   - 也可以「立即插話」。
+   - 背景任務用各家的 resume 接續原本的 session：claude -r、codex exec resume、opencode -s、grok -r。
 
 ### 2.2 委派模式
 - **headless**：用表 0.2 的無頭指令跑，解析 stream-json，結果存到 ~/.cce/tasks/<id>/。
@@ -362,17 +390,24 @@ Canvas 的「根因」分頁：
 
 ---
 
-## 7. 安裝整合（GUI 內）
-- 在 Agents 面板，每個 agent 都有「安裝整合／移除整合」按鈕。
-- 按下後先顯示**預覽 diff**，列出要改哪些檔案、改什麼；確認之後先把原檔備份到 ~/.cce/backup/<ts>/，再寫入。移除時會還原。
-- 會修改的內容：
-  - 各家的 mcp add cc-engine -- <exe 絕對路徑> mcp。
-  - Claude settings.json 的 hooks（合併寫入，不覆蓋原有設定）。
-  - ~/.grok/hooks/cc-engine.json。
-  - ~/.codex/hooks.json。
-  - ~/.config/opencode/plugins/cc-engine/。
-  - skills 同步。
-- 執行檔換位置時（例如更新後），自動偵測並修正上面寫入的路徑。
+## 7. 零侵入整合（不感染原生 CLI 設定）
+- **原則**：cc-engine **不修改** ~/.claude、~/.codex、~/.grok、~/.gemini、~/.config/opencode 的任何檔案。
+  - 整合只存在於 cc-engine 啟動的 session，做法是透過啟動參數、環境變數或臨時檔注入。
+  - 使用者在一般終端機直接打 claude、codex，行為完全不變。
+- **各家注入方式**（2026-12-02 依本機 --help 確認）：
+
+| Agent | MCP | Hooks | Skills | 狀態 |
+|---|---|---|---|---|
+| Claude Code | --mcp-config <tmp.json>（可加 --strict-mcp-config） | --settings <tmp.json> | --plugin-dir <cce plugin> | 已確認 |
+| Codex | -c mcp_servers.cc-engine.* | 待確認能不能用 -c 覆寫 | 待確認 | 部分 |
+| OpenCode | OPENCODE_CONFIG_CONTENT | 同一份設定裡的 plugin | 同左 | 已確認 env 存在 |
+| Antigravity | --settings（只限這個 session，不存檔）| 同左 | 待確認 | 部分 |
+| Grok Build | 沒有 session 層級的參數 → 隔離的 GROK_HOME 覆蓋層（auth 用連結，不複製） | 同左 | 同左 | 待驗證 |
+
+- 臨時檔放在 ~/.cce/run/<session>/，session 結束就刪除。
+- **全域安裝是選用功能，預設關閉**：只有使用者想讓 cc-engine 以外的 agent 也用 MCP 時才開。開啟時寫入前先預覽 diff、先備份，並可以還原。
+- skills 同步也改成：預設只透過注入載入，不寫入各家的 skills 目錄。
+
 
 ---
 
@@ -446,4 +481,6 @@ archive_after_days = 30
 | 功能邊界 | 核心：Session/Output/Artifacts/Bridge/Delegation/Agents/Extension Host；擴充：council、rootcause、skills、design |
 | 版面 | 中間上方是輸出、下方是輸入（終端機），右側是成品；Windows Terminal 式的 efficiency 風格 |
 | Worktree | 核心功能，新 session 和委派都可以選 isolated worktree，附合併流程 |
+| 整合方式 | **零侵入**：不修改各家 CLI 的全域設定，只在 cc-engine 啟動的 session 注入；全域安裝為選用、預設關閉 |
+| 委派流程 | 使用者打字 → agent 偵測到問題 → 帶 context 的交接卡片（可補充文字和圖片）→ 子任務；之後可追加指示（排隊或插話） |
 | Skills 上線 | 可設定：review（人工審核佇列）或 always bypass；新 skill 和修訂可以分開設定 |
