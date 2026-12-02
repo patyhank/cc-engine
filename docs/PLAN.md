@@ -136,7 +136,8 @@
 
 ## 1.7 Isolated worktree
 - **建立時機**：新 session 或委派時，可以選「新的 isolated worktree」，由核心統一用 git worktree 建立。不依賴各家 agent 自己的 --worktree 參數，所以所有 agent 行為一致。
-  - 位置：~/.cce/wt/<repo>/<名稱>；分支：cce/<agent>/<名稱>；基底預設為目前 HEAD。
+  - **以任務命名，不以 agent 命名**：分支例如 fix/concurrent-logout、refactor/auth-session，依任務標題自動產生，也可以改。位置在 ~/.cce/wt/<repo>/<名稱>，基底預設為目前 HEAD。
+  - **任務是主體，agent 可以替換**：同一個任務和 worktree 可以換別的 agent 接手，交接包會帶上 context。分頁標題也是「任務 · agent」，任務名稱在前。
   - 準備步驟可以設定：要複製的檔案（例如 .env.local）、setup 指令（例如 go mod download）、要不要帶入目前未提交的變更。
 - **顯示**：分頁標題有 worktree 圖示；狀態列顯示分支、領先/落後的 commit 數、變更檔案數。
 - **合併（Land）**：
@@ -167,16 +168,17 @@
   - 授權請求：輸入區上方的列，Ctrl+Enter 允許、Esc 拒絕；Alt+J 跳到下一個待授權。
   - 合併 worktree 的對話框。
   - 擴充自己的命令，例如 Ctrl+Shift+K 開議會、Ctrl+Shift+R 追根因。
-- **輸入區（Composer）**：
-  - 預設是「編寫」模式：多行輸入，送出時用 bracketed paste 貼進 agent 的終端機；agent 忙碌時排入佇列。另一個模式「終端機」（Ctrl+\`）是原生 TUI。
-  - 輸入區可以拉高或放大，上方有幾行終端機即時尾巴。
-  - 用 @ 可以引用檔案、session、成品。
+- **輸入區就是原生 PTY**：
+  - 輸入一律是 agent 自己的 TUI 輸入框，跑在 libghostty 終端機裡。**cc-engine 不另做輸入框，也不取代原生輸入**。
+  - 輸入區可以拖拉調高（Ctrl+Shift+↑ 放大）。
+  - 補充內容可以透過三個管道：交接卡片、任務的追加指示、直接在原生輸入框打字。
+  - 所有強化都經由 PTY 本身做：貼上攔截、OSC 訊號、hooks。
 - **貼圖片**：
   - Ctrl+V 或拖放都可以。圖片存到 ~/.cce/attachments/<session>/，再依各 agent 的方式帶入：
     - Claude 和 Grok 帶入路徑。
     - codex 用 -i。
     - opencode 用 -f。
-  - 互動模式時，終端機的 OnPaste 會攔下圖片，存檔後改貼路徑。
+  - 終端機的 OnPaste 會攔下剪貼簿圖片：agent 原生就支援貼圖的（例如 Claude Code 的 [Image #N]），直接交給它；不支援的就存檔，再把路徑貼進原生輸入框。
   - 交接卡片和追加指示也都可以貼圖。
 - **送出對象選擇器**：所有「交給 agent」的動作都是 split button，主按鈕照上次的選擇送出，旁邊的 ▾（Alt+↓）可以改選。適用於送回、請某 agent 根治、批次委派、試跑 skill、議會定案送回。
   - 送到哪裡：送到現有 session，或開新 session。
@@ -483,4 +485,6 @@ archive_after_days = 30
 | Worktree | 核心功能，新 session 和委派都可以選 isolated worktree，附合併流程 |
 | 整合方式 | **零侵入**：不修改各家 CLI 的全域設定，只在 cc-engine 啟動的 session 注入；全域安裝為選用、預設關閉 |
 | 委派流程 | 使用者打字 → agent 偵測到問題 → 帶 context 的交接卡片（可補充文字和圖片）→ 子任務；之後可追加指示（排隊或插話） |
+| 輸入 | 原生 PTY（agent 自己的 TUI 輸入框），不自製輸入框 |
+| 命名 | worktree、分支、分頁都以任務命名；agent 只是目前在做這個任務的人，可以替換 |
 | Skills 上線 | 可設定：review（人工審核佇列）或 always bypass；新 skill 和修訂可以分開設定 |
