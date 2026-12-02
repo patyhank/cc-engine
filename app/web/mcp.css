@@ -1,0 +1,42 @@
+/* MCP management page: dense rows, dialogs in-page. Tokens from common.css. */
+.mhead{min-height:32px;flex-wrap:wrap;padding:3px 10px;border-bottom:1px solid var(--line);background:var(--chrome);flex:none}
+#list{padding:4px 0 10px}
+.srv{padding:7px 10px 8px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:3px}
+.srv:hover{background:var(--surface)}
+.srv.off .nm,.srv.off .cmd{color:var(--dim)}
+.srv .nm{font-weight:600}
+.srv .cmd{font:12px var(--mono);color:var(--muted);padding-left:36px}
+.srv .meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding-left:36px;font-size:12px;color:var(--dim)}
+.srv .acts{display:flex;gap:0;opacity:.7} .srv:hover .acts{opacity:1}
+.ib{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border:0;border-radius:var(--r);background:none;color:var(--muted);cursor:pointer;padding:0}
+.ib:hover{background:var(--flyout);color:var(--text)} .ib.danger:hover{color:var(--err)}
+.badge.t{font-family:var(--mono);text-transform:lowercase}
+.badge.t.http,.badge.t.sse{color:var(--accent);border-color:var(--accent)}
+.empty{color:var(--dim);text-align:center;padding:28px 12px}
+
+/* dialogs */
+.ov{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding:12px;overflow:auto}
+.dlg{width:100%;max-width:520px;background:var(--flyout);border:1px solid var(--line2);border-radius:6px;display:flex;flex-direction:column;max-height:calc(100vh - 24px)}
+.dlg>header{display:flex;align-items:center;gap:8px;height:36px;padding:0 8px 0 12px;border-bottom:1px solid var(--line);flex:none}
+.dlg .body{padding:10px 12px;overflow:auto;display:flex;flex-direction:column;gap:10px;min-height:0}
+.dlg>footer{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--line);flex:none}
+.fld{display:flex;flex-direction:column;gap:3px}
+.fld>label,.fld>.lb{color:var(--muted);font-size:12px}
+.fld .hint{color:var(--dim);font-size:11px}
+.dlg input[type=text],.dlg input[type=password],.dlg textarea,.dlg select{background:var(--term)}
+.dlg input[type=password]{width:100%;border:1px solid var(--line2);border-radius:var(--r);padding:4px 8px;background:var(--term)}
+.dlg input:focus-visible{border-color:var(--accent)}
+.dlg .mono-in{font-family:var(--mono);font-size:12px}
+.kv2{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) auto auto;gap:4px;align-items:center}
+.kv2 .kvh{display:contents}
+.scope{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.scope label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.scope .sub{display:flex;flex-wrap:wrap;gap:4px 12px;padding-left:20px;width:100%}
+.dlg input[type=checkbox],.dlg input[type=radio]{accent-color:var(--accent);margin:0}
+.err-t{color:var(--err);font-size:12px}
+.cgrp{border:1px solid var(--line);border-radius:var(--r);background:var(--pane)}
+.cgrp>.gh{display:flex;align-items:center;gap:6px;padding:4px 8px;background:var(--chrome);color:var(--muted);font-weight:600;border-bottom:1px solid var(--line)}
+.crow{display:flex;align-items:center;gap:8px;min-height:30px;padding:2px 8px;cursor:pointer}
+.crow:hover{background:var(--surface)}
+.crow.done{opacity:.5;cursor:default}
+.crow .cmd{font:12px var(--mono);color:var(--dim);min-width:0}
