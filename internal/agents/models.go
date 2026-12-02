@@ -33,10 +33,6 @@ var claudeAliases = []claudeAlias{
 	{"fable", "claude-fable-5-2", "Claude Fable 5.2"},
 }
 
-// claudeFallbackDefault is what "default model" means when no settings file
-// names one.
-const claudeFallbackDefault = "sonnet"
-
 // ResolveClaudeModel maps a claude model value (alias, concrete id, optionally
 // with a "[1m]" style suffix) to a ModelInfo whose ID is the value itself.
 func ResolveClaudeModel(v string) ModelInfo {
@@ -82,17 +78,18 @@ func friendlyClaudeName(id string) string {
 }
 
 // claudeModelList builds the claude list: the alias table plus any extra model
-// ids found in settings, with the configured (or fallback) default marked.
+// ids found in settings, with the configured default marked (none when settings name none).
 func claudeModelList(home, dir string) []ModelInfo {
 	var list []ModelInfo
 	for _, a := range claudeAliases {
 		list = append(list, ModelInfo{ID: a.alias, Label: a.label, Detail: a.id})
 	}
-	def := claudeSettingsModel(home, dir)
-	if def == "" {
-		def = claudeFallbackDefault
+	// Without a settings "model" the real default is the account's plan
+	// default, which only the running session knows: nothing is marked.
+	if def := claudeSettingsModel(home, dir); def != "" {
+		return markDefault(list, ResolveClaudeModel(def), def)
 	}
-	return markDefault(list, ResolveClaudeModel(def), def)
+	return list
 }
 
 // markDefault flags the entry equal to def (by ID or concrete Detail), adding

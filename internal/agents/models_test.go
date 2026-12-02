@@ -43,8 +43,8 @@ func defaultOf(l []ModelInfo) *ModelInfo {
 
 func TestClaudeDefaultFromSettings(t *testing.T) {
 	home, proj := t.TempDir(), t.TempDir()
-	if d := defaultOf(claudeModelList(home, proj)); d == nil || d.ID != "sonnet" {
-		t.Fatalf("fallback default: %+v", d)
+	if d := defaultOf(claudeModelList(home, proj)); d != nil {
+		t.Fatalf("no settings model must mark no default: %+v", d)
 	}
 	writeFile(t, filepath.Join(home, ".claude", "settings.json"), `{"model":"opus"}`)
 	if d := defaultOf(claudeModelList(home, proj)); d == nil || d.ID != "opus" || d.Detail != "claude-opus-5-5" {

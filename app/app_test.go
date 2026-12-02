@@ -165,7 +165,7 @@ func TestOpenAddsOtherFoldersAsExtraDirs(t *testing.T) {
 	if len(seen.ExtraDirs) != 1 || !sameDir(seen.ExtraDirs[0], b) || !seen.Interactive || seen.Session != s.ID {
 		t.Fatalf("launch request = %+v", seen)
 	}
-	if s.Title != filepath.Base(a) || s.State != model.StateIdle {
+	if s.Title != agentNames[model.AgentCodex] || s.State != model.StateIdle {
 		t.Fatalf("session = %+v", s)
 	}
 }

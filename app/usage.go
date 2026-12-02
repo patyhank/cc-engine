@@ -35,11 +35,14 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/patyhank/cc-engine/internal/agents"
 	"github.com/patyhank/cc-engine/internal/ipc"
 	"github.com/patyhank/cc-engine/internal/usage"
+	"github.com/patyhank/cc-engine/pkg/model"
 )
 
 var (
@@ -64,7 +67,46 @@ func usageTracker(s *Services) *usage.Tracker {
 
 // Usage implements ipc.UsageHandler: one statusline report from a relay.
 func (h *Handler) Usage(_ context.Context, req ipc.UsageRequest) error {
+	if h.s.Sessions != nil && req.Session != "" {
+		if l := statuslineModel(req.Payload); l != "" {
+			h.s.Sessions.SetLiveModel(model.ID(req.Session), l)
+		}
+	}
 	return usageTracker(h.s).Ingest(usage.Report{Agent: req.Agent, Session: req.Session, Time: req.Time, Payload: req.Payload})
+}
+
+// statuslineModel is the label of the model in a statusLine JSON payload
+// ("Claude Opus 5.5"), "" when it names none.
+func statuslineModel(raw []byte) string {
+	var p struct {
+		Model json.RawMessage `json:"model"`
+	}
+	if json.Unmarshal(raw, &p) != nil || len(p.Model) == 0 {
+		return ""
+	}
+	var m struct{ ID, DisplayName string }
+	var s string
+	switch {
+	case json.Unmarshal(p.Model, &s) == nil:
+		m.ID = s
+	case json.Unmarshal(p.Model, &struct {
+		ID          *string `json:"id"`
+		DisplayName *string `json:"display_name"`
+	}{&m.ID, &m.DisplayName}) != nil:
+		return ""
+	}
+	if strings.HasPrefix(m.ID, "claude-") {
+		if mi := agents.ResolveClaudeModel(m.ID); mi.Label != "" {
+			return mi.Label
+		}
+	}
+	if m.DisplayName != "" {
+		if !strings.HasPrefix(strings.ToLower(m.DisplayName), "claude") && strings.HasPrefix(m.ID, "claude") {
+			return "Claude " + m.DisplayName
+		}
+		return m.DisplayName
+	}
+	return m.ID
 }
 
 var _ ipc.UsageHandler = (*Handler)(nil)

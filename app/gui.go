@@ -1237,7 +1237,7 @@ func (g *gui) tab(c *ui.Context, s model.Session, active bool) {
 		if active {
 			fg = colText
 		}
-		ui.Text(c, title).TextColor(fg).FontSize(z(13))
+		ui.Text(c, ellipsize(title, 24)).TextColor(fg).FontSize(z(13))
 		x := ui.Row(c.Key("x-"+string(s.ID))).Padding(0, 5).Height(z(20)).AlignItems(ui.Center).Radius(4)
 		if x.Hovered() {
 			x.Background(colLine2)
@@ -1245,12 +1245,30 @@ func (g *gui) tab(c *ui.Context, s model.Session, active bool) {
 		x.Children(func() { ui.Text(c, "×").TextColor(colDim) })
 		closeHit = x.Clicked()
 	})
-	t.Tooltip(fmt.Sprintf("%s · %s · %s", agentNames[s.Agent], stateLabel(s.State), s.Dir))
+	t.Tooltip(g.tabTooltip(s))
 	if closeHit {
 		g.closeTab(s.ID)
 	} else if t.Clicked() {
 		g.activate(s.ID)
 	}
+}
+
+// tabTooltip: full title, then project / folder, then agent · model · state.
+func (g *gui) tabTooltip(s model.Session) string {
+	proj := string(s.Project)
+	for _, p := range g.svc.Projects.List() {
+		if p.ID == s.Project {
+			proj = p.Name
+		}
+	}
+	mdl := s.Model
+	if mdl == "" {
+		mdl = defaultModelLabel
+		if l := g.svc.Sessions.LiveModel(s.ID); l != "" {
+			mdl += "（" + l + "）"
+		}
+	}
+	return fmt.Sprintf("%s\n%s · %s\n%s · %s · %s", s.Title, proj, s.Dir, agentNames[s.Agent], mdl, stateLabel(s.State))
 }
 
 func (g *gui) body(c *ui.Context, snap snapshot) {
@@ -1333,17 +1351,17 @@ func (g *gui) contextBar(c *ui.Context, snap snapshot, s *model.Session) {
 	b.mdl = choiceLabel(mchoices, mcur)
 	before := *b
 	popts := append(append([]string(nil), plabels...), openFolderLabel)
-	ui.Row(c).Height(z(34)).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(colChrome).Children(func() {
-		sel := func(key, ico string, v *string, opts []string, w float32) {
+	ui.Row(c).Height(z(38)).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(colChrome).Children(func() {
+		sel := func(key, ico string, v *string, opts []string, lo, hi float32) {
 			icon(c, ico, 15, colDim)
-			ui.Select(c.Key(key), v, opts).Width(min(z(w), w*1.15))
+			ui.Select(c.Key(key), v, opts).Width(z(selectWidth(opts, *v, lo, hi)))
 		}
-		sel("cb-p", "box", &b.project, popts, 140)
-		sel("cb-f", "folder", &b.folder, flabels, 110)
-		ui.Row(c).Width(z(6))
+		sel("cb-p", "box", &b.project, popts, 110, 220)
+		sel("cb-f", "folder", &b.folder, flabels, 100, 220)
+		ui.Row(c).Width(z(8))
 		icon(c, agentIcon(s.Agent), 15, colAccent)
-		ui.Select(c.Key("cb-a"), &b.agent, alabels).Width(min(z(140), 140*1.15))
-		ui.Select(c.Key("cb-m"), &b.mdl, mlabels).Width(min(z(150), 150*1.15))
+		ui.Select(c.Key("cb-a"), &b.agent, alabels).Width(z(selectWidth(alabels, b.agent, 110, 180)))
+		ui.Select(c.Key("cb-m"), &b.mdl, mlabels).Width(z(selectWidth(mlabels, b.mdl, 140, 320)))
 		ui.Row(c).Grow(1)
 		g.mcpIndicator(c, s)
 		if !s.Agent.UsesACP() {
@@ -1445,7 +1463,8 @@ func (g *gui) mainBody(c *ui.Context, snap snapshot, s *model.Session) {
 	}
 	term, _ := g.svc.Sessions.Terminal(s.ID).(*terminal.Terminal)
 	termPane := func() {
-		ui.Column(c).Fill().Background(colTerm).Children(func() {
+		// Inner padding like Windows Terminal, so the first column is not flush with the pane edge.
+		ui.Column(c).Fill().Background(colTerm).Padding(z(4), z(8), 0, z(8)).Children(func() {
 			if term != nil {
 				terminal.View(c, term).Fill().AutoFocus()
 				g.cardsOverlay(c, s.ID)
@@ -1945,4 +1964,27 @@ func contains(l []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// selectWidth sizes a dropdown (unscaled px) to its widest label or current
+// value plus room for the chevron, within [lo, hi].
+func selectWidth(opts []string, cur string, lo, hi float32) float32 {
+	w := textWidth(cur)
+	for _, o := range opts {
+		w = max(w, textWidth(o))
+	}
+	return min(max(w+44, lo), hi)
+}
+
+// textWidth estimates the 13px UI text width: CJK runes are wide.
+func textWidth(s string) float32 {
+	var w float32
+	for _, r := range s {
+		if r >= 0x2E80 {
+			w += 13.5
+		} else {
+			w += 7.2
+		}
+	}
+	return w
 }
