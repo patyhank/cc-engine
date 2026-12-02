@@ -52,6 +52,10 @@ func infoLabel(m agents.ModelInfo) string {
 // "預設（Claude Opus 5.5）". An ACP tab prefers the models its session
 // reported. extra is a model id to include even when the list lacks it.
 func (g *gui) modelChoices(agent model.AgentID, dir string, sid model.ID, extra string) []modelChoice {
+	live := ""
+	if sid != "" && extra == "" {
+		live = g.svc.Sessions.LiveModel(sid)
+	}
 	g.loadModels(agent, dir)
 	list := g.models[modelKey(agent, dir)]
 	if sid != "" && agent.UsesACP() {
@@ -68,15 +72,21 @@ func (g *gui) modelChoices(agent model.AgentID, dir string, sid model.ID, extra 
 			}
 		}
 	}
-	return buildChoices(list, extra)
+	return buildChoices(list, extra, live)
 }
 
-func buildChoices(list []agents.ModelInfo, extra string) []modelChoice {
+// buildChoices: the default entry names the model the session really runs
+// (live, from the agent's statusLine) when known, else the default marked in
+// the agent's settings, else is just "預設" (no guess).
+func buildChoices(list []agents.ModelInfo, extra, live string) []modelChoice {
 	def := defaultModelLabel
 	for _, m := range list {
 		if m.Default {
 			def = defaultModelLabel + "（" + m.Label + "）"
 		}
+	}
+	if live != "" {
+		def = defaultModelLabel + "（" + live + "）"
 	}
 	cs := []modelChoice{{"", def}}
 	seen := map[string]bool{}

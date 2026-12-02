@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/patyhank/cc-engine/internal/core"
 	"github.com/patyhank/cc-engine/internal/transcript"
@@ -53,6 +54,9 @@ type entry struct {
 	argv    string    // launch command line as logged (crash log)
 	started time.Time // when the agent was launched
 	crash   *crashInfo
+
+	titlePri  int    // priority of the source of sess.Title, see setTitle
+	liveModel string // model the agent reported running (statusLine), "" = unknown
 }
 
 // Manager implements core.Sessions: it owns the session list, the PTYs, the
@@ -212,9 +216,12 @@ func (m *Manager) Open(ctx context.Context, req core.OpenRequest) (model.Session
 		return model.Session{}, errors.New("app: launch plan has no command")
 	}
 	log.Printf("cc-engine: launch %s %s (task %q depth %d): %s", req.Agent, id, req.Task, lr.Depth, logArgv(plan.Argv))
-	title := req.Title
+	title, titlePri := req.Title, titleExplicit
 	if title == "" {
-		title = filepath.Base(dir)
+		title, titlePri = agentNames[req.Agent], titleFallback
+		if title == "" {
+			title = string(req.Agent)
+		}
 	}
 	sess := model.Session{
 		ID: id, Title: title, Agent: req.Agent, Model: req.Model, Project: req.Project,
@@ -233,8 +240,8 @@ func (m *Manager) Open(ctx context.Context, req core.OpenRequest) (model.Session
 	}
 	term, err := m.newTerm(termSpec{
 		Session: id, Agent: req.Agent, Command: plan.Argv, Dir: pdir, Env: plan.Env,
-		// OSC titles are ignored: tab titles are task-first.
-		OnExit: func(code int) { m.exited(id, code) },
+		OnTitle: func(t string) { m.setTitle(id, cleanOSCTitle(t, req.Agent), titleOSC) },
+		OnExit:  func(code int) { m.exited(id, code) },
 	})
 	if err != nil {
 		if plan.Cleanup != nil {
@@ -243,7 +250,7 @@ func (m *Manager) Open(ctx context.Context, req core.OpenRequest) (model.Session
 		return model.Session{}, err
 	}
 	m.mu.Lock()
-	m.entries[id] = &entry{sess: sess, term: term, cleanup: plan.Cleanup, argv: logArgv(plan.Argv), started: m.now()}
+	m.entries[id] = &entry{sess: sess, term: term, cleanup: plan.Cleanup, argv: logArgv(plan.Argv), started: m.now(), titlePri: titlePri}
 	m.order = append(m.order, id)
 	m.mu.Unlock()
 	m.publish(model.EvSessionStarted, id, sess)
@@ -442,6 +449,9 @@ func (m *Manager) HandleHook(ev model.Event) {
 	if !known {
 		return
 	}
+	if h.Name == "UserPromptSubmit" {
+		m.setTitle(id, promptTitle(h.Prompt), titlePrompt)
+	}
 	if sess.Transcript != "" {
 		m.ingest(sess)
 		if startTail {
@@ -606,4 +616,89 @@ func (m *Manager) Watch(ctx context.Context) {
 			}
 		}
 	}()
+}
+
+// Tab title sources, lowest to highest priority. A source only replaces the
+// title when its priority is at least that of the current one, except the
+// first prompt, which is set once (a later prompt must not overwrite it).
+const (
+	titleFallback = iota // agent name
+	titlePrompt          // first user prompt
+	titleOSC             // title the agent set through OSC 0/2
+	titleExplicit        // task / dialog title
+)
+
+// setTitle updates a tab title live. Empty titles are ignored.
+func (m *Manager) setTitle(id model.ID, title string, pri int) {
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return
+	}
+	m.mu.Lock()
+	e, ok := m.entries[id]
+	if !ok || pri < e.titlePri || (pri == titlePrompt && e.titlePri >= titlePrompt) || e.sess.Title == title {
+		m.mu.Unlock()
+		return
+	}
+	e.sess.Title, e.titlePri = title, pri
+	m.mu.Unlock()
+	m.changed()
+}
+
+// promptTitle shortens a user prompt to a tab title. Slash commands say
+// nothing about the work and are skipped.
+func promptTitle(p string) string {
+	p = strings.Join(strings.Fields(p), " ")
+	if p == "" || strings.HasPrefix(p, "/") {
+		return ""
+	}
+	return ellipsize(p, 60)
+}
+
+// ellipsize cuts s to n runes, adding an ellipsis.
+func ellipsize(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return strings.TrimSpace(string(r[:n-1])) + "…"
+}
+
+// cleanOSCTitle strips the spinner / status glyphs agents put in front of
+// the terminal title and drops generic titles ("Claude Code", a shell path).
+func cleanOSCTitle(t string, agent model.AgentID) string {
+	t = strings.TrimSpace(strings.TrimLeftFunc(t, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '[' && r != '('
+	}))
+	l := strings.ToLower(t)
+	switch {
+	case t == "", l == "claude", l == "claude code", l == "codex", l == "opencode", l == "grok", l == strings.ToLower(agentNames[agent]),
+		strings.HasSuffix(l, ".exe"), strings.Contains(t, ":\\"), strings.HasPrefix(t, "/"):
+		return ""
+	}
+	return t
+}
+
+// SetLiveModel records the model an agent reported running (the statusLine
+// JSON); label is a display name such as "Claude Opus 5.5".
+func (m *Manager) SetLiveModel(id model.ID, label string) {
+	m.mu.Lock()
+	e, ok := m.entries[id]
+	if !ok || e.liveModel == label || label == "" {
+		m.mu.Unlock()
+		return
+	}
+	e.liveModel = label
+	m.mu.Unlock()
+	m.changed()
+}
+
+// LiveModel is the model the session's agent reported, "" when unknown.
+func (m *Manager) LiveModel(id model.ID) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if e, ok := m.entries[id]; ok {
+		return e.liveModel
+	}
+	return ""
 }
