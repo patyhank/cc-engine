@@ -123,6 +123,35 @@ func (g *gui) closeModal(c *ui.Context) {
 	})
 }
 
+// requestCloseTab closes a tab, asking first when its agent is mid-turn.
+func (g *gui) requestCloseTab(id model.ID) {
+	if id == "" {
+		return
+	}
+	if s, ok := g.svc.Sessions.Get(id); ok && s.State == model.StateWorking {
+		g.tabCloseID, g.tabCloseAsk = id, true
+		g.invalidate()
+		return
+	}
+	g.closeTab(id)
+}
+
+func (g *gui) tabCloseModal(c *ui.Context) {
+	ui.Modal(c, &g.tabCloseAsk, func() {
+		g.dialogFrame(c, "settings", "關閉分頁", 460, func() {
+			ui.Text(c, "這個 session 正在執行，關閉會中斷它。").TextColor(colText)
+		}, func() {
+			if ui.Button(c, "取消").Clicked() {
+				g.tabCloseAsk = false
+			}
+			if ui.PrimaryButton(c, "關閉").Clicked() {
+				g.tabCloseAsk = false
+				g.closeTab(g.tabCloseID)
+			}
+		})
+	})
+}
+
 func closeWarning(n int) string {
 	return "有 " + strconv.Itoa(n) + " 個 session 正在執行,關閉會中斷它們(重開後會接回對話,但進行中的回合會停止)"
 }

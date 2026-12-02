@@ -116,6 +116,10 @@ type gui struct {
 	closeBusy int  // how many sessions it names
 	closeOK   bool // the user confirmed (guarded by mu)
 
+	tabCloseAsk bool     // confirm dialog: closing a tab whose agent is mid-turn
+	tabCloseID  model.ID // the tab it names
+	midDown     model.ID // tab under a middle-button press (closes on release)
+
 	fontBusy   bool   // the Chinese font is downloading
 	fontStatus string // its progress, shown in the status bar
 }
@@ -736,7 +740,7 @@ func (g *gui) runCommand(id string) {
 	case id == "panel.tasks":
 		g.panelOpen, g.panelTab = true, 1
 	case id == "tab.close":
-		g.closeTab(g.activeSession)
+		g.requestCloseTab(g.activeSession)
 	case id == "tab.next":
 		g.cycle(1)
 	case id == "tab.prev":
@@ -1044,6 +1048,7 @@ func (g *gui) view(c *ui.Context) {
 	g.projectSettingsModal(c)
 	g.prefsModal(c)
 	g.closeModal(c)
+	g.tabCloseModal(c)
 	g.renameModal(c)
 	g.newProjectModal(c)
 	g.browserModal(c)
@@ -1295,8 +1300,15 @@ func (g *gui) tab(c *ui.Context, s model.Session, active bool) {
 		closeHit = x.Clicked()
 	})
 	t.Tooltip(g.tabTooltip(s))
-	if closeHit {
-		g.closeTab(s.ID)
+	middle := false
+	if b, ok := t.PressedButton(); ok && b == 2 {
+		g.midDown = s.ID
+	} else if g.midDown == s.ID {
+		g.midDown = ""
+		middle = t.Hovered() // released over the same tab
+	}
+	if closeHit || middle {
+		g.requestCloseTab(s.ID)
 	} else if t.Clicked() {
 		g.activate(s.ID)
 	}
