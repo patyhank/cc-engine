@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>議會</title>
+<style>/*{{CSS}}*/</style></head>
+<body>
+<div id="app"><div class="empty">載入中…</div></div>
+<script>/*{{JS}}*/</script>
+<script>
+"use strict";
+const ui = { sev: "", status: "", seat: "", draft: 0, diff: false };
+
+function chart(st) {
+  const rs = st.rounds.filter((r) => r.phase === "done");
+  if (!rs.length) return '<div class="empty">第一輪結束後顯示收斂圖</div>';
+  const W = 420, H = 150, L = 26, R = 8, T = 10, B = 52, n = rs.length;
+  const max = Math.max(4, ...rs.map((r) => Math.max(r.majors, r.minors)));
+  const x = (i) => L + (n === 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (n - 1));
+  const y = (v) => T + (H - T - B) * (1 - v / max);
+  let s = '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="收斂圖">';
+  for (let g = 0; g <= max; g += Math.max(1, Math.ceil(max / 4))) s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(g) + '" y2="' + y(g) + '" stroke="#2E2E2E"/><text x="' + (L - 4) + '" y="' + (y(g) + 3) + '" text-anchor="end">' + g + "</text>";
+  const line = (key, color) => {
+    const pts = rs.map((r, i) => x(i) + "," + y(r[key])).join(" ");
+    return '<polyline fill="none" stroke="' + color + '" stroke-width="2" points="' + pts + '"/>' + rs.map((r, i) => '<circle cx="' + x(i) + '" cy="' + y(r[key]) + '" r="3" fill="' + color + '"><title>R' + r.n + " " + key + " " + r[key] + "</title></circle>").join("");
+  };
+  s += line("minors", "#F2C661") + line("majors", "#FF99A4");
+  const bh = 26, by = H - B + 16, bw = Math.min(46, (W - L - R) / n - 8);
+  rs.forEach((r, i) => {
+    const tot = r.approve + r.amend + r.reject || 1;
+    let cx = x(i) - bw / 2;
+    [["approve", "#6CCB5F"], ["amend", "#60CDFF"], ["reject", "#FF99A4"]].forEach(([k, c]) => {
+      const w = (bw * r[k]) / tot;
+      if (w > 0) s += '<rect x="' + cx + '" y="' + by + '" width="' + w + '" height="' + bh + '" fill="' + c + '"><title>' + VOTE_ZH[k] + " " + r[k] + "</title></rect>";
+      cx += w;
+    });
+    s += '<text x="' + x(i) + '" y="' + (by + bh + 11) + '" text-anchor="middle">R' + r.n + "</text>";
+    if (r.deadlocked) s += '<text x="' + x(i) + '" y="' + (T + 2) + '" text-anchor="middle" style="fill:#F2C661">膠著</text>';
+  });
+  return s + "</svg>" + '<div class="legend"><span><i style="background:#FF99A4"></i>major</span><span><i style="background:#F2C661"></i>minor</span><span><i style="background:#6CCB5F"></i>贊成</span><span><i style="background:#60CDFF"></i>修正</span><span><i style="background:#FF99A4"></i>反對</span></div>';
+}
+
+function seatCard(s, st) {
+  const u = (st.seatUsage || {})[s.id];
+  return '<div class="card seat ' + (s.origin === "breaker" ? "breaker newseat " : "") + s.status + '">' +
+    '<div class="row"><span class="nm">' + esc(s.name) + '</span><span class="pill" style="color:' + modelColor(s.model) + '">' + esc(s.model) + "</span>" +
+    (s.origin === "breaker" ? '<span class="pill warn">破局導入</span>' : "") + (s.entryRound > 1 ? '<span class="pill">R' + s.entryRound + " 進場</span>" : "") + "</div>" +
+    '<div class="muted">' + esc(s.stance) + "</div>" +
+    (s.reason ? '<div class="why">為何選他：' + esc(s.reason) + "</div>" : "") +
+    '<div class="dim mono" style="margin-top:3px">🔒 ' + esc((s.boundaries || []).join(" · ")) + "</div>" +
+    (u ? '<div class="dim mono">' + fmtTok(u.inputTokens + u.outputTokens) + " tok · " + u.calls + " 次</div>" : "") +
+    (s.status !== "retired" && st.status === "running" && !Council.standalone ? '<div style="margin-top:4px"><button data-retire="' + esc(s.id) + '">請出議會</button></div>' : "") + "</div>";
+}
+
+function seatName(st, id) { const s = st.seats.find((x) => x.id === id); return s ? s.name : id === "chair" ? "主席" : id; }
+
+function roundHtml(st, r) {
+  const stm = (r.openings || []).map((o) => "<p><b>" + esc(seatName(st, o.seat)) + "</b>" + (o.error ? ' <span class="pill err">失敗</span> ' + esc(o.error) : "") + '<pre class="txt">' + esc(o.proposal || "") + "</pre>" +
+    (o.issues && o.issues.length ? '<span class="dim mono">' + o.issues.join(" ") + "</span>" : "") + "</p>").join("");
+  const votes = (r.votes || []).map((v) => '<p><b>' + esc(seatName(st, v.seat)) + '</b> <span class="pill ' + (v.vote === "reject" ? "err" : v.vote === "amend" ? "acc" : "ok") + '">' + (VOTE_ZH[v.vote] || v.error || "—") + "</span> " + esc(v.reason || v.error || "") +
+    (v.amendments || []).map((a) => '<div class="muted">修正：' + esc(a.text) + (a.against ? " → " + esc(seatName(st, a.against)) : "") + "</div>").join("") + "</p>").join("");
+  const sec = (name, body, open) => "<details" + (open ? " open" : "") + "><summary>" + name + '</summary><div class="body">' + (body || '<span class="dim">尚無內容</span>') + "</div></details>";
+  const live = r.phase !== "done";
+  return "<details" + (live ? " open" : "") + "><summary><b>R" + r.n + '</b><span class="muted" style="flex:1">' + esc(r.focus) + "</span>" +
+    (live ? '<span class="pill acc pulse">' + (PHASE_ZH[r.phase] || r.phase) + "</span>" : '<span class="pill err">' + r.majors + ' major</span><span class="pill warn">' + r.minors + " minor</span>") +
+    (r.deadlocked ? '<span class="pill warn">膠著</span>' : "") + '</summary><div class="body">' +
+    sec("開場 · " + (r.openings || []).length + " 席", stm, live && r.phase === "opening") + sec("草案 v" + r.n, r.draft ? '<pre class="txt">' + esc(r.draft) + "</pre>" : "", live && r.phase === "draft") +
+    sec("表決 · 贊成 " + r.approve + " / 修正 " + r.amend + " / 反對 " + r.reject, votes, live && r.phase === "vote") + sec("定案", r.final ? '<pre class="txt">' + esc(r.final) + "</pre>" + (r.summary ? '<div class="muted">' + esc(r.summary) + "</div>" : "") : "", live && r.phase === "final") +
+    (r.breaker ? '<div class="pill warn">已導入外部視角席次：' + esc(seatName(st, r.breaker)) + "，下一輪進場</div>" : "") + "</div></details>";
+}
+
+function lineDiff(a, b) {
+  const A = a.split("\n"), B = b.split("\n");
+  const sa = new Set(A), sb = new Set(B);
+  const out = [];
+  A.forEach((l) => { if (!sb.has(l)) out.push('<div class="del">- ' + esc(l) + "</div>"); });
+  B.forEach((l) => out.push(sb.has(l) && sa.has(l) ? '<div class="muted">  ' + esc(l) + "</div>" : '<div class="add">+ ' + esc(l) + "</div>"));
+  return '<div class="diff mono">' + out.join("") + "</div>";
+}
+
+function issuesTable(st) {
+  const f = st.issues.filter((i) => (!ui.sev || i.severity === ui.sev) && (!ui.status || i.status === ui.status) && (!ui.seat || i.seat === ui.seat));
+  const opt = (v, cur, lbl) => '<option value="' + v + '"' + (v === cur ? " selected" : "") + ">" + lbl + "</option>";
+  return '<div class="filters row"><select id="fsev">' + opt("", ui.sev, "全部嚴重度") + opt("major", ui.sev, "重大") + opt("minor", ui.sev, "次要") + '</select><select id="fst">' + opt("", ui.status, "全部狀態") + opt("open", ui.status, "未解決") + opt("disputed", ui.status, "有爭議") + opt("resolved", ui.status, "已解決") +
+    '</select><select id="fseat">' + opt("", ui.seat, "全部席次") + st.seats.map((s) => opt(s.id, ui.seat, esc(s.name))).join("") + "</select></div>" +
+    '<table><thead><tr><th>#</th><th>嚴重度</th><th>內容</th><th>提出</th><th>狀態</th></tr></thead><tbody>' +
+    (f.map((i) => '<tr><td class="mono">' + esc(i.id) + '</td><td class="sev-' + i.severity + '">' + SEV_ZH[i.severity] + (i.downgraded ? ' <span class="pill warn" title="沒有依據，已降級">降級</span>' : "") + "</td><td>" + esc(i.area ? "【" + i.area + "】" : "") + esc(i.text) + (i.mergedInto ? ' <span class="dim">→ ' + esc(i.mergedInto) + "</span>" : "") +
+      '</td><td class="muted">' + esc(seatName(st, i.seat)) + '<div class="dim">R' + i.round + (i.against ? " → " + esc(seatName(st, i.against)) : "") + '</div></td><td class="st-' + i.status + '">' + ISSUE_ZH[i.status] + (i.resolvedRound ? '<div class="dim">R' + i.resolvedRound + "</div>" : "") + "</td></tr>").join("") || '<tr><td colspan="5" class="empty">沒有符合的問題</td></tr>') + "</tbody></table>";
+}
+
+function render() {
+  const st = Council.state, app = $("#app");
+  if (!st) { app.innerHTML = newForm() ; wireForm(); return; }
+  const live = st.status === "running" || st.status === "planning";
+  const groups = { active: [], standby: [], retired: [] };
+  st.seats.forEach((s) => groups[s.status || "active"].push(s));
+  const drafts = st.rounds.filter((r) => r.draft);
+  if (ui.draft >= drafts.length) ui.draft = Math.max(0, drafts.length - 1);
+  const cur = drafts[ui.draft], prev = drafts[ui.draft - 1];
+  const pct = st.budget ? Math.min(100, Math.round((100 * (st.usage.inputTokens + st.usage.outputTokens)) / st.budget)) : 0;
+  const open = st.issues.filter((i) => i.status !== "resolved" && !i.mergedInto);
+  app.innerHTML =
+    '<div class="bar"><span class="title">' + esc(st.title) + '</span>' +
+    (Council.list.length > 1 && !Council.standalone ? '<select id="pick">' + Council.list.map((c) => '<option value="' + esc(c.id) + '"' + (c.id === st.id ? " selected" : "") + ">" + esc(c.title) + "</option>").join("") + "</select>" : "") +
+    '<span class="pill ' + (live ? "acc pulse" : st.status === "failed" ? "err" : "ok") + '">' + (STATUS_ZH[st.status] || st.status) + (st.outcome ? " · " + (OUTCOME_ZH[st.outcome] || st.outcome) : "") + "</span>" +
+    '<span class="pill">R' + st.round + "/" + st.maxRounds + (live ? " · " + (PHASE_ZH[st.phase] || st.phase) : "") + '</span><span class="pill">' + fmtTok(st.usage.inputTokens + st.usage.outputTokens) + (st.budget ? " / " + fmtTok(st.budget) : "") + " tok</span>" +
+    '<span class="pill err">' + open.filter((i) => i.severity === "major").length + ' major</span><span class="pill warn">' + open.filter((i) => i.severity === "minor").length + " minor</span></div>" +
+    (st.error ? '<div class="card" style="margin-top:6px;border-color:#6b2f37;color:var(--err)">' + esc(st.error) + "</div>" : "") +
+    (st.budget ? '<div style="height:3px;background:var(--line);margin:4px 0"><div style="height:3px;width:' + pct + '%;background:var(--accent)"></div></div>' : "") +
+    "<h2>收斂 <span class=n>每輪 major / minor 與表決</span></h2>" + chart(st) +
+    "<h2>輪次時間軸 <span class=n>" + st.rounds.length + "</span></h2>" + (st.rounds.map((r) => roundHtml(st, r)).join("") || '<div class="empty">' + (st.status === "planning" ? "主席正在組成議會…" : "尚無輪次") + "</div>") +
+    "<h2>席次 <span class=n>" + st.seats.length + "</span></h2>" +
+    ["active", "standby", "retired"].map((g) => groups[g].length ? '<div class="group">' + SEAT_ZH[g] + " · " + groups[g].length + '</div><div class="grid seats">' + groups[g].map((s) => seatCard(s, st)).join("") + "</div>" : "").join("") +
+    "<h2>Issue 看板 <span class=n>" + st.issues.length + "</span></h2>" + issuesTable(st) +
+    "<h2>主席草案</h2>" + (drafts.length ? '<div class="row">' + drafts.map((r, i) => '<button data-draft="' + i + '"' + (i === ui.draft ? ' class="primary"' : "") + ">v" + r.n + "</button>").join("") +
+      (prev ? '<label class="muted"><input type="checkbox" id="diff"' + (ui.diff ? " checked" : "") + "> 與 v" + prev.n + " 比較</label>" : "") + "</div>" +
+      (ui.diff && prev ? lineDiff(prev.draft, cur.draft) : '<pre class="txt card">' + esc(cur.draft) + "</pre>") : '<div class="empty">尚無草案</div>') +
+    (!live && st.final ? '<h2>定案報告</h2><div class="row"><button id="export">匯出 Markdown</button>' + (!Council.standalone ? '<button id="send" class="primary">送回原本的 agent</button>' : "") + '</div><pre class="txt card">' + esc(st.final) + "</pre>" : "") +
+    (live && !Council.standalone ? '<div class="row" style="margin-top:8px"><button id="stop">中止議會</button></div>' : "") + 
+    (!Council.standalone ? '<details><summary>開新議會</summary><div class="body">' + newForm() + "</div></details>" : "");
+  wire(st);
+}
+
+function newForm() {
+  return '<div class="grid"><textarea id="np" placeholder="要交給議會的問題…"></textarea><textarea id="nc" placeholder="背景（選填）" style="min-height:36px"></textarea><input id="nf" placeholder="grounding 檔案或資料夾（逗號分隔，選填）"><div><button id="go" class="primary">開議會</button></div></div>';
+}
+function wireForm() {
+  const go = $("#go"); if (!go) return;
+  go.onclick = async () => {
+    const problem = $("#np").value.trim(); if (!problem) return;
+    const files = $("#nf").value.split(",").map((s) => s.trim()).filter(Boolean);
+    const r = await Council.call("start", { problem, context: $("#nc").value, files });
+    if (r && r.id) { Council.id = r.id; Council.pick(r.id); }
+  };
+}
+function wire(st) {
+  wireForm();
+  const on = (sel, ev, fn) => { const e = $(sel); if (e) e[ev] = fn; };
+  on("#pick", "onchange", (e) => Council.pick(e.target.value));
+  on("#fsev", "onchange", (e) => { ui.sev = e.target.value; render(); });
+  on("#fst", "onchange", (e) => { ui.status = e.target.value; render(); });
+  on("#fseat", "onchange", (e) => { ui.seat = e.target.value; render(); });
+  on("#diff", "onchange", (e) => { ui.diff = e.target.checked; render(); });
+  on("#stop", "onclick", () => Council.call("stop", { id: st.id }));
+  on("#send", "onclick", () => Council.call("send", { id: st.id }));
+  on("#export", "onclick", async () => {
+    const md = Council.standalone ? st.final : (await Council.call("export", { id: st.id })).markdown;
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown" })); a.download = "council-" + st.id + ".md"; a.click();
+  });
+  document.querySelectorAll("[data-draft]").forEach((b) => (b.onclick = () => { ui.draft = +b.dataset.draft; render(); }));
+  document.querySelectorAll("[data-retire]").forEach((b) => (b.onclick = () => Council.call("retire", { id: st.id, seat: b.dataset.retire })));
+}
+Council.init(render);
+</script></body></html>
