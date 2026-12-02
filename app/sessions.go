@@ -49,6 +49,10 @@ type entry struct {
 	queue   []string
 	cleanup func()
 	tailing bool // a transcript tail loop runs for this session
+
+	argv    string    // launch command line as logged (crash log)
+	started time.Time // when the agent was launched
+	crash   *crashInfo
 }
 
 // Manager implements core.Sessions: it owns the session list, the PTYs, the
@@ -239,7 +243,7 @@ func (m *Manager) Open(ctx context.Context, req core.OpenRequest) (model.Session
 		return model.Session{}, err
 	}
 	m.mu.Lock()
-	m.entries[id] = &entry{sess: sess, term: term, cleanup: plan.Cleanup}
+	m.entries[id] = &entry{sess: sess, term: term, cleanup: plan.Cleanup, argv: logArgv(plan.Argv), started: m.now()}
 	m.order = append(m.order, id)
 	m.mu.Unlock()
 	m.publish(model.EvSessionStarted, id, sess)
@@ -267,6 +271,9 @@ func logArgv(argv []string) string {
 }
 
 func (m *Manager) exited(id model.ID, code int) {
+	if code != 0 {
+		m.recordCrash(id, code)
+	}
 	st := model.StateDone
 	if code != 0 {
 		st = model.StateError

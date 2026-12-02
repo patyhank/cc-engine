@@ -13,6 +13,7 @@ import (
 	"os"
 
 	"github.com/patyhank/cc-engine/app"
+	"github.com/patyhank/cc-engine/internal/crashlog"
 	"github.com/patyhank/cc-engine/internal/relay"
 )
 
@@ -22,7 +23,14 @@ var (
 )
 
 func main() {
+	defer crashlog.Recover() // a panic reaches ~/.cce/logs before the process dies
 	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "mcp", "hook", "statusline":
+			if _, err := crashlog.Setup("relay"); err != nil {
+				fmt.Fprintln(os.Stderr, "cc-engine: log:", err)
+			}
+		}
 		switch os.Args[1] {
 		case "mcp":
 			exit(relay.RunMCP(os.Args[2:]))
@@ -31,6 +39,9 @@ func main() {
 		case "statusline":
 			exit(relay.RunStatusLine(os.Args[2:]))
 		}
+	}
+	if _, err := crashlog.Setup("cc-engine"); err != nil {
+		fmt.Fprintln(os.Stderr, "cc-engine: log:", err)
 	}
 	app.Version = version
 	exit(app.Run())

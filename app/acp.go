@@ -162,7 +162,7 @@ func (m *Manager) OpenACP(ctx context.Context, req core.OpenRequest) (model.Sess
 	h.sess[id] = host
 	h.mu.Unlock()
 	m.mu.Lock()
-	m.entries[id] = &entry{sess: sess}
+	m.entries[id] = &entry{sess: sess, argv: logArgv(plan.Argv), started: m.now()}
 	m.order = append(m.order, id)
 	m.mu.Unlock()
 	m.publish(model.EvSessionStarted, id, sess)
