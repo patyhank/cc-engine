@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/patyhank/cc-engine/internal/fsshare"
 	"github.com/patyhank/cc-engine/pkg/model"
 )
 
@@ -103,7 +103,7 @@ const codexTail = 512 << 10
 // lastCodexReading scans the tail of one rollout file and returns its newest
 // reading that has rate limits (limits) and the newest token total.
 func lastCodexReading(path string, now time.Time) (CodexReading, bool) {
-	f, err := os.Open(path)
+	f, err := fsshare.Open(path)
 	if err != nil {
 		return CodexReading{}, false
 	}

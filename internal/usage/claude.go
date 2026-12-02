@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"math"
-	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -14,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/patyhank/cc-engine/internal/fsshare"
 	"github.com/patyhank/cc-engine/pkg/model"
 )
 
@@ -183,7 +183,7 @@ func ScanClaude(root string, now time.Time) (Totals, error) {
 		if info, err := d.Info(); err != nil || info.ModTime().Before(cutoff) {
 			return nil
 		}
-		f, err := os.Open(p)
+		f, err := fsshare.Open(p)
 		if err != nil {
 			return nil
 		}

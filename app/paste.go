@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/transfer"
@@ -66,8 +67,8 @@ func saveAttachment(dir, prefix, ext string, data []byte, now func() time.Time) 
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	attachSeq++
-	name := fmt.Sprintf("%s-%s-%d%s", prefix, now().Format("20060102-150405"), attachSeq, ext)
+	seq := atomic.AddUint32(&attachSeq, 1)
+	name := fmt.Sprintf("%s-%s-%d%s", prefix, now().Format("20060102-150405"), seq, ext)
 	p := filepath.Join(dir, name)
 	return p, os.WriteFile(p, data, 0o644)
 }
