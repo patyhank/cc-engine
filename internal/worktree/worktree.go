@@ -371,7 +371,23 @@ func (m *Manager) List(ctx context.Context, repo string) ([]core.WorktreeInfo, e
 	return infos, nil
 }
 
+// canonPath resolves symlinks and (on Windows) short names and case, falling
+// back to the cleaned path when it does not exist.
+func canonPath(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		p = r
+	}
+	p = filepath.Clean(p)
+	if runtime.GOOS == "windows" {
+		p = strings.ToLower(p)
+	}
+	return p
+}
+
 func isUnder(root, p string) bool {
+	// Canonicalise both sides: on Windows one may be an 8.3 short path
+	// (C:\Users\RUNNER~1\...) while git reports the long one.
+	root, p = canonPath(root), canonPath(p)
 	rel, err := filepath.Rel(root, p)
 	if err != nil {
 		return false
