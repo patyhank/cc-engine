@@ -6,17 +6,26 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/patyhank/cc-engine/internal/core"
 	"github.com/patyhank/cc-engine/internal/tasks"
+	"github.com/patyhank/cc-engine/pkg/model"
 )
 
 // Runner implements tasks.Runner for plans with Protocol "acp": the agent runs
 // over ACP, its conversation lands in Output under the plan's session id, and
 // the process ends when the prompt turn does. Other plans go to Fallback.
-// Permission requests are auto-approved (allow once): nobody watches a
-// headless task.
+// Permission requests: a task in an isolated worktree (Isolated reports true
+// for its session id) is auto-approved (allow once), since the worktree
+// contains the damage. Any other task surfaces the request through
+// tasks.Update.Permission and waits for Respond (the process implements
+// tasks.Responder).
 type Runner struct {
+	// Isolated reports whether the task of a session runs in an isolated
+	// worktree (nil: never).
+	Isolated func(session model.ID) bool
+
 	Fallback tasks.Runner // for native plans (default tasks.ExecRunner)
 	Output   core.Output
 	Bus      core.Bus
@@ -41,7 +50,13 @@ func (p *runProc) Kill() error {
 	return nil
 }
 
+// Respond answers a surfaced permission request (tasks.Responder).
+func (p *runProc) Respond(requestID, optionID string) error {
+	return p.s.Respond(requestID, optionID)
+}
+
 var _ tasks.Runner = Runner{}
+var _ tasks.Responder = (*runProc)(nil)
 
 // Start implements tasks.Runner.
 func (r Runner) Start(ctx context.Context, plan core.LaunchPlan, onUpdate func(tasks.Update)) (tasks.Process, error) {
@@ -61,7 +76,21 @@ func (r Runner) Start(ctx context.Context, plan core.LaunchPlan, onUpdate func(t
 	var once sync.Once
 	finish := func(res tasks.Result) { once.Do(func() { proc.done <- res }) }
 	sess := NewSession(Options{
-		Session: spec.Session, Output: r.Output, Bus: r.Bus, Log: r.Log, Version: r.Version, AutoApprove: true,
+		Session: spec.Session, Output: r.Output, Bus: r.Bus, Log: r.Log, Version: r.Version, AutoApprove: r.Isolated != nil && r.Isolated(spec.Session),
+		OnPermission: func(v PermissionView, resolved bool, chosen string) {
+			if onUpdate == nil {
+				return
+			}
+			if resolved {
+				onUpdate(tasks.Update{PermissionDone: model.ID(v.ID)})
+				return
+			}
+			req := model.PermissionRequest{ID: model.ID(v.ID), Title: v.Title, Kind: v.Kind, Detail: v.Detail, Created: time.Now()}
+			for _, o := range v.Options {
+				req.Options = append(req.Options, model.PermissionOption{OptionID: o.OptionID, Name: o.Name, Kind: o.Kind})
+			}
+			onUpdate(tasks.Update{Permission: &req})
+		},
 		OnAgentRef: func(id string) {
 			if onUpdate != nil {
 				onUpdate(tasks.Update{AgentRef: id})

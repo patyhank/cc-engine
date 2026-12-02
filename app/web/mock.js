@@ -133,6 +133,7 @@
       setTask(t, { state: "running", session: "s-4" });
       return clone(t);
     },
+    "tasks.permission": function (a) { var t = find(tasks, a.id); setTask(t, { permissions: [], state: "running" }); return {}; },
     "tasks.cancel": function (a) { setTask(find(tasks, a.id), { state: "cancelled" }); return {}; },
     "tasks.supplement": function (a) {
       var t = find(tasks, a.id);

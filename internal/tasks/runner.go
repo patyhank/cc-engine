@@ -9,12 +9,23 @@ import (
 	"strings"
 
 	"github.com/patyhank/cc-engine/internal/core"
+	"github.com/patyhank/cc-engine/pkg/model"
 )
 
 // Update is streamed from a headless run.
 type Update struct {
 	AgentRef string // the CLI's own session id, once known
 	Text     string // latest assistant text, if any
+	// Permission is a request waiting for the user (the task becomes blocked);
+	// PermissionDone is the id of a request that was answered or cancelled.
+	Permission     *model.PermissionRequest
+	PermissionDone model.ID
+}
+
+// Responder is implemented by processes that can surface permission
+// requests (Update.Permission) and take the user's answer back.
+type Responder interface {
+	Respond(requestID, optionID string) error
 }
 
 // Result is the outcome of a headless run.

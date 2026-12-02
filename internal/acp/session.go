@@ -46,6 +46,9 @@ type Options struct {
 	// AutoApprove answers permission requests itself (allow once), for
 	// headless tasks nobody is watching.
 	AutoApprove bool
+	// OnPermission reports a request that waits for the user (resolved false)
+	// and, later, its resolution (resolved true; chosen "" when cancelled).
+	OnPermission func(v PermissionView, resolved bool, chosen string)
 	// ReadRoots are extra read-only roots (the attachments directory).
 	ReadRoots []string
 }
@@ -952,6 +955,9 @@ func (s *Session) permission(ctx context.Context, params json.RawMessage) (any, 
 	s.mu.Unlock()
 	s.pushState(model.StateBlocked, changed)
 	s.emit("permission")
+	if s.o.OnPermission != nil {
+		s.o.OnPermission(pp.view, false, "")
+	}
 	if s.o.Bus != nil {
 		b, _ := json.Marshal(model.Approval{ID: model.ID(id), Session: s.o.Session, Summary: title, Detail: detail})
 		s.o.Bus.Publish(model.Event{ID: model.NewID("e"), Kind: model.EvApproval, Time: s.o.Now(), Session: s.o.Session, Source: "acp", Data: b})
@@ -986,6 +992,9 @@ func (s *Session) permission(ctx context.Context, params json.RawMessage) (any, 
 	s.mu.Unlock()
 	s.pushState(st, changed2)
 	s.emit("permission")
+	if s.o.OnPermission != nil {
+		s.o.OnPermission(pp.view, true, chosen)
+	}
 	return respond(chosen)
 }
 

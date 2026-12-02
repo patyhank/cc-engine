@@ -456,5 +456,6 @@
       else if (ev.kind && ev.kind.indexOf("session.") === 0) { header(); refreshState(); }
     });
   }
+  window.addEventListener("focus", function () { if (!document.activeElement || document.activeElement === document.body) input.focus(); });
   start();
 })();

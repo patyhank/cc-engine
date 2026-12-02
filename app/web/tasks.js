@@ -113,6 +113,18 @@
         if (chips.childNodes.length) detail.appendChild(chips);
         if (t.result) detail.append(h("div", { class: "sec" }, "結果"), h("div", { class: "md", html: md.render(t.result) }));
 
+        (t.permissions || []).forEach(function (pm) {
+          detail.appendChild(h("div", { class: "sup q", role: "group", "aria-label": "權限請求" },
+            h("div", { class: "top" }, h("span", { class: "badge s-blocked" }, "需要權限"), h("span", {}, pm.kind || "")),
+            h("div", { class: "tx" }, pm.title),
+            pm.detail ? h("pre", { class: "mono", style: "white-space:pre-wrap;margin:4px 0" }, pm.detail) : null,
+            h("div", { class: "row" }, (pm.options || []).map(function (o) {
+              var allow = (o.kind || "").indexOf("allow") === 0;
+              return h("button", { class: "btn" + (allow ? "" : " danger"), type: "button", onclick: function () {
+                cce.guard(cce.call("tasks.permission", { id: t.id, requestId: pm.id, optionId: o.optionId }), "已回覆").then(refreshOne);
+              } }, o.name);
+            }))));
+        });
         var acts = h("div", { class: "row" });
         if (t.session) acts.appendChild(h("button", { class: "btn", type: "button", onclick: function () { cce.focusSession(t.session); } }, cce.icon("terminal"), "前往分頁"));
         if (t.state === "proposed") acts.appendChild(h("span", { class: "dim" }, "尚未送出：請在輸出區的交接卡片確認"));

@@ -159,6 +159,9 @@ func (m *Manager) relayExe() string {
 
 // Open starts a new session tab.
 func (m *Manager) Open(ctx context.Context, req core.OpenRequest) (model.Session, error) {
+	if req.Agent.UsesACP() {
+		return m.OpenACP(ctx, req)
+	}
 	if m.deps.Agents == nil {
 		return model.Session{}, errors.New("app: no agents service")
 	}
@@ -282,6 +285,7 @@ func (m *Manager) exited(id model.ID, code int) {
 
 // Close ends a session: closes the PTY, runs the plan cleanup, drops the tab.
 func (m *Manager) Close(id model.ID) {
+	m.CloseACP(id) // only stops the ACP host (no-op for native sessions)
 	m.mu.Lock()
 	e, ok := m.entries[id]
 	if ok {
@@ -346,6 +350,9 @@ func (m *Manager) SetState(id model.ID, st model.SessionState) {
 // the session next becomes idle (hook Stop). Without queue it is sent now
 // (interrupt semantics).
 func (m *Manager) Send(id model.ID, text string, queue bool) error {
+	if ok, err := m.SendACP(id, text, queue); ok {
+		return err
+	}
 	m.mu.Lock()
 	e, ok := m.entries[id]
 	if !ok {

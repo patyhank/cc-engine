@@ -67,6 +67,7 @@ func RunWith(d Deps) error {
 	defer svc.Close()
 	svc.Sessions.Watch(ctx)
 	svc.Start(ctx)
+	StartUsage(ctx, svc)
 	forwardEvents(ctx, svc.Bus, broadcastEvent)
 	replayInbox(svc.Bus)
 	serveIPC(ctx, svc)

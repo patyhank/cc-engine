@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -103,7 +104,8 @@ type gui struct {
 	pal       command.State
 	menuOpen  bool
 	toast     string
-	usage     func() string // usage.StatusText of the latest snapshot (set by the usage meter)
+	usageTxt  string // UsageStatusText of the latest snapshot (guarded by mu)
+	usageSev  string // its severity: ok, warn, err or ""
 
 	fontBusy   bool   // the Chinese font is downloading
 	fontStatus string // its progress, shown in the status bar
@@ -163,6 +165,7 @@ func (g *gui) createWindow() {
 	})
 	g.win.OnClosed(func() { g.svc.Sessions.CloseAll() })
 	go g.startup()
+	go g.watchUsage()
 	if os.Getenv("CCE_DEBUG_AUTOSESSION") != "" {
 		go g.debugAutoSession()
 	}
@@ -329,6 +332,9 @@ func (g *gui) isFresh(id model.ID) bool {
 	if !ok || s.State != model.StateIdle || s.Task != "" {
 		return false
 	}
+	if s.Agent.UsesACP() { // typing happens in the page: fresh until the conversation has output
+		return len(g.svc.Sessions.Output(id, 1)) == 0
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return !g.typed[id]
@@ -355,6 +361,7 @@ func (g *gui) refreshAgents() {
 
 func (g *gui) activate(id model.ID) {
 	g.activeSession = id
+	g.focusACP(id)
 	if s, ok := g.svc.Sessions.Get(id); ok && s.Project != "" {
 		g.activeProject = s.Project
 		g.rememberProject()
@@ -747,9 +754,47 @@ func (g *gui) outputView(id model.ID) *mygo.WebView {
 	return v
 }
 
+// acpView is the full-tab conversation + composer page of an ACP session.
+func (g *gui) acpView(id model.ID) *mygo.WebView {
+	if v, ok := g.outViews[id]; ok {
+		return v
+	}
+	v, err := g.win.NewWebView(mygo.WebViewOptions{URL: "/acp.html?session=" + string(id), BackgroundColor: "#141414"})
+	if err != nil {
+		log.Printf("cc-engine: acp view: %v", err)
+		g.outViews[id] = nil
+		return nil
+	}
+	g.outViews[id] = v
+	g.zoomView(v, id)
+	v.Page().OnDOMReady(func() { g.focusComposer(v) })
+	return v
+}
+
+// focusComposer gives the page's keyboard focus to the composer textarea.
+func (g *gui) focusComposer(v *mygo.WebView) {
+	v.Focus()
+	go func() {
+		_, _ = v.Page().Eval("var t = document.getElementById('input'); if (t) t.focus();")
+	}()
+}
+
+// focusACP focuses the composer of an ACP session's tab once it shows.
+func (g *gui) focusACP(id model.ID) {
+	s, ok := g.svc.Sessions.Get(id)
+	if !ok || !s.Agent.UsesACP() {
+		return
+	}
+	g.post(func() {
+		if v := g.outViews[id]; v != nil {
+			g.focusComposer(v)
+		}
+	})
+}
+
 func (g *gui) panelTitles() ([]string, []string) {
-	titles := []string{"成品", "任務"}
-	views := []string{"artifacts", "tasks"}
+	titles := []string{"成品", "任務", "用量"}
+	views := []string{"artifacts", "tasks", "usage"}
 	if ex := g.svc.Extensions; ex != nil {
 		for _, v := range ex.Views() { // panels first, then tabs
 			titles = append(titles, v.Panel.Title)
@@ -760,6 +805,9 @@ func (g *gui) panelTitles() ([]string, []string) {
 }
 
 func panelURL(view string, project model.ID) string {
+	if view == "usage" {
+		return "/usage.html"
+	}
 	return "/panel.html?view=" + view + "&project=" + string(project)
 }
 
@@ -1263,6 +1311,17 @@ func (g *gui) contextBar(c *ui.Context, snap snapshot, s *model.Session) {
 }
 
 func (g *gui) mainBody(c *ui.Context, snap snapshot, s *model.Session) {
+	if s.Agent.UsesACP() {
+		view := g.acpView(s.ID)
+		ui.Column(c).Fill().Background(colPane).Children(func() {
+			if view != nil {
+				ui.WebView(c, view).Fill()
+			} else {
+				ui.Text(c, "對話面板無法載入").TextColor(colErr)
+			}
+		})
+		return
+	}
 	term, _ := g.svc.Sessions.Terminal(s.ID).(*terminal.Terminal)
 	termPane := func() {
 		ui.Column(c).Fill().Background(colTerm).Children(func() {
@@ -1400,19 +1459,105 @@ func (g *gui) statusBar(c *ui.Context, snap snapshot) {
 			item("", t, colDim)
 		}
 		ui.Row(c).Grow(1)
-		// Reserved: usage meter (usage.StatusText) and its right-panel view.
-		item("gauge", g.usageText(), colDim)
+		g.usageItem(c)
 	})
 }
 
-// usageText is the status-bar usage slot; the usage meter fills it later.
-func (g *gui) usageText() string {
-	if g.usage != nil {
-		if t := g.usage(); t != "" {
-			return t
+// usageItem is the status-bar usage meter: coloured by severity, hidden when
+// there is no data, a click opens the 用量 right-panel view.
+func (g *gui) usageItem(c *ui.Context) {
+	g.mu.Lock()
+	txt, sev := g.usageTxt, g.usageSev
+	g.mu.Unlock()
+	if txt == "" {
+		return
+	}
+	col := colDim
+	switch sev {
+	case "ok":
+		col = colOK
+	case "warn":
+		col = colWarn
+	case "err":
+		col = colErr
+	}
+	e := ui.Row(c.Key("sb-usage")).Gap(5).Padding(0, 4).Height(z(20)).AlignItems(ui.Center).Radius(4)
+	if e.Hovered() {
+		e.Background(colSurface)
+	}
+	e.Children(func() {
+		icon(c, "gauge", 13, col)
+		ui.Text(c, txt).TextColor(col).FontSize(z(12))
+	})
+	e.Tooltip("用量 (點擊開啟面板)")
+	if e.Clicked() {
+		g.showUsage()
+	}
+}
+
+// showUsage opens the 用量 view of the right panel.
+func (g *gui) showUsage() {
+	_, views := g.panelTitles()
+	for i, v := range views {
+		if v == "usage" {
+			g.panelOpen, g.panelTab = true, i
 		}
 	}
-	return "用量"
+	g.invalidate()
+}
+
+// refreshUsage re-reads the status-bar meter text.
+func (g *gui) refreshUsage() {
+	txt, sev := UsageStatusText(), UsageStatusSeverity()
+	g.mu.Lock()
+	changed := txt != g.usageTxt || sev != g.usageSev
+	g.usageTxt, g.usageSev = txt, sev
+	g.mu.Unlock()
+	if changed {
+		g.invalidate()
+	}
+}
+
+// watchNotify shows bus notifications (a headless task asking for permission,
+// extension notices) as a toast.
+func (g *gui) watchNotify() {
+	if g.svc.Bus == nil {
+		return
+	}
+	ch, cancel := g.svc.Bus.Subscribe(model.EvNotify)
+	defer cancel()
+	for ev := range ch {
+		var n model.Notification
+		if json.Unmarshal(ev.Data, &n) == nil && n.Text != "" {
+			text := n.Text
+			g.post(func() { g.toast = text })
+			g.invalidate()
+		}
+	}
+}
+
+// watchUsage refreshes the meter every 30s and on every usage event.
+func (g *gui) watchUsage() {
+	var ch <-chan model.Event
+	if g.svc.Bus != nil {
+		c, cancel := g.svc.Bus.Subscribe(model.EvUsage)
+		defer cancel()
+		ch = c
+	}
+	g.refreshUsage()
+	go g.watchNotify()
+	t := time.NewTicker(30 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-t.C:
+		case _, ok := <-ch:
+			if !ok {
+				ch = nil
+			}
+		}
+		g.refreshUsage()
+	}
 }
 
 // ---------------------------------------------------------------- new session dialog

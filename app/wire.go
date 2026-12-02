@@ -121,9 +121,20 @@ func WireReal(d Deps, newTerm termFactory) (*Services, error) {
 	s.Sessions = NewManager(&s.Deps, newTerm) // tasks need the sessions, sessions look tasks up lazily
 
 	if s.Tasks == nil {
-		eng, err := tasks.New(tasks.Deps{
+		var eng *tasks.Engine
+		// Headless ACP permission policy: a task in an isolated worktree is
+		// auto-allowed (once); any other task blocks until the user answers.
+		isolated := func(id model.ID) bool {
+			if eng == nil {
+				return false
+			}
+			t, ok := eng.Get(id)
+			return ok && t.Worktree != ""
+		}
+		var err error
+		eng, err = tasks.New(tasks.Deps{
 			Agents: s.Agents, Worktrees: s.Worktrees, Sessions: s.Sessions, Projects: s.Projects, Bus: s.Bus,
-			Runner:   acp.Runner{Fallback: tasks.ExecRunner{}, Output: s.Output, Bus: s.Bus}, // agy/opencode/grok headless runs go over ACP
+			Runner:   acp.Runner{Fallback: tasks.ExecRunner{}, Output: s.Output, Bus: s.Bus, Isolated: isolated}, // agy/opencode/grok headless runs go over ACP
 			RelayExe: s.RelayExe,
 			Config:   tasks.Config{DefaultAutoSendS: defaultAutoSendS},
 		})

@@ -191,30 +191,49 @@ type Supplement struct {
 	Created   time.Time `json:"created"`
 }
 
+// PermissionOption is one choice of an agent's permission request.
+type PermissionOption struct {
+	OptionID string `json:"optionId"`
+	Name     string `json:"name"`
+	Kind     string `json:"kind"` // allow_once | allow_always | reject_once | reject_always
+}
+
+// PermissionRequest is a headless task's pending permission request (the task
+// is blocked until the user picks an option).
+type PermissionRequest struct {
+	ID      ID                 `json:"id"`
+	Title   string             `json:"title"`
+	Kind    string             `json:"kind,omitempty"`
+	Detail  string             `json:"detail,omitempty"`
+	Options []PermissionOption `json:"options"`
+	Created time.Time          `json:"created"`
+}
+
 // Task is the unit of work. Tasks are agent-agnostic: Agent is whoever is
 // working on it now and may change (handoff) while the worktree stays.
 type Task struct {
-	ID          ID            `json:"id"`
-	Parent      ID            `json:"parent,omitempty"`
-	Depth       int           `json:"depth"`
-	Title       string        `json:"title"`
-	Goal        string        `json:"goal"`
-	DoneWhen    string        `json:"doneWhen,omitempty"`
-	Agent       AgentID       `json:"agent"`
-	Model       string        `json:"model,omitempty"`
-	Mode        TaskMode      `json:"mode"`
-	Worktree    string        `json:"worktree,omitempty"` // name; branch derives from the task title
-	Project     ID            `json:"project"`
-	Folder      string        `json:"folder"` // project folder (git repo) the worktree is based on
-	Dir         string        `json:"dir"`
-	Session     ID            `json:"session,omitempty"` // GUI tab running it (interactive)
-	State       TaskState     `json:"state"`
-	Handoff     HandoffPacket `json:"handoff"`
-	Supplements []Supplement  `json:"supplements,omitempty"`
-	Result      string        `json:"result,omitempty"`
-	ProposedBy  ID            `json:"proposedBy,omitempty"` // session that proposed it
-	Created     time.Time     `json:"created"`
-	Updated     time.Time     `json:"updated"`
+	ID          ID                  `json:"id"`
+	Parent      ID                  `json:"parent,omitempty"`
+	Depth       int                 `json:"depth"`
+	Title       string              `json:"title"`
+	Goal        string              `json:"goal"`
+	DoneWhen    string              `json:"doneWhen,omitempty"`
+	Agent       AgentID             `json:"agent"`
+	Model       string              `json:"model,omitempty"`
+	Mode        TaskMode            `json:"mode"`
+	Worktree    string              `json:"worktree,omitempty"` // name; branch derives from the task title
+	Project     ID                  `json:"project"`
+	Folder      string              `json:"folder"` // project folder (git repo) the worktree is based on
+	Dir         string              `json:"dir"`
+	Session     ID                  `json:"session,omitempty"` // GUI tab running it (interactive)
+	State       TaskState           `json:"state"`
+	Handoff     HandoffPacket       `json:"handoff"`
+	Supplements []Supplement        `json:"supplements,omitempty"`
+	Permissions []PermissionRequest `json:"permissions,omitempty"` // pending, while blocked
+	Result      string              `json:"result,omitempty"`
+	ProposedBy  ID                  `json:"proposedBy,omitempty"` // session that proposed it
+	Created     time.Time           `json:"created"`
+	Updated     time.Time           `json:"updated"`
 }
 
 // ---------------------------------------------------------------- artifacts

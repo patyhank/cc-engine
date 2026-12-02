@@ -218,6 +218,24 @@ func (b *Bindings) build() {
 		}
 		return b.sendArtifact(ctx, a.ID, a.Target.Agent, a.Target.Model, a.Target.Session)
 	}
+	registerACPBindings(b, t)
+	t["tasks.permission"] = func(_ context.Context, raw json.RawMessage) (any, error) {
+		a, err := decode[struct {
+			ID        model.ID `json:"id"`
+			RequestID model.ID `json:"requestId"`
+			OptionID  string   `json:"optionId"`
+		}](raw)
+		if err != nil {
+			return nil, err
+		}
+		r, ok := s.Tasks.(interface {
+			Respond(id, requestID model.ID, optionID string) error
+		})
+		if !ok {
+			return nil, errors.New("tasks: permission answers are not supported")
+		}
+		return nil, r.Respond(a.ID, a.RequestID, a.OptionID)
+	}
 	t["agents.list"] = func(ctx context.Context, _ json.RawMessage) (any, error) {
 		l, err := s.Agents.List(ctx)
 		return nonNil(l), err

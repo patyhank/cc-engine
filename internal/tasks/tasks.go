@@ -238,6 +238,7 @@ func (e *Engine) Countdown(id model.ID) (remaining time.Duration, held, ok bool)
 
 func cloneTask(t model.Task) model.Task {
 	t.Supplements = append([]model.Supplement(nil), t.Supplements...)
+	t.Permissions = append([]model.PermissionRequest(nil), t.Permissions...)
 	t.Handoff.Files = append([]model.FileRef(nil), t.Handoff.Files...)
 	t.Handoff.Logs = append([]string(nil), t.Handoff.Logs...)
 	t.Handoff.Artifacts = append([]model.ID(nil), t.Handoff.Artifacts...)
@@ -743,15 +744,69 @@ func (e *Engine) launchHeadless(id model.ID, prompt string, images []string, res
 }
 
 func (e *Engine) onUpdate(id model.ID, u Update) {
-	if u.AgentRef == "" {
-		return
-	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if r, ok := e.recs[id]; ok && r.Meta.AgentRef != u.AgentRef {
+	r, ok := e.recs[id]
+	if !ok {
+		return
+	}
+	if u.AgentRef != "" && r.Meta.AgentRef != u.AgentRef {
 		r.Meta.AgentRef = u.AgentRef
 		e.save(r)
 	}
+	if u.Permission != nil && !isTerminal(r.Task.State) {
+		r.Task.Permissions = append(r.Task.Permissions, *u.Permission)
+		r.Task.State = model.TaskBlocked
+		e.touch(r)
+		e.notifyLocked(r.Task, "任務「"+r.Task.Title+"」需要權限:"+u.Permission.Title)
+	}
+	if u.PermissionDone != "" {
+		kept := r.Task.Permissions[:0:0]
+		for _, p := range r.Task.Permissions {
+			if p.ID != u.PermissionDone {
+				kept = append(kept, p)
+			}
+		}
+		if len(kept) != len(r.Task.Permissions) {
+			r.Task.Permissions = kept
+			if len(kept) == 0 && r.Task.State == model.TaskBlocked {
+				r.Task.State = model.TaskRunning
+			}
+			e.touch(r)
+		}
+	}
+}
+
+func (e *Engine) notifyLocked(t model.Task, text string) {
+	if e.d.Bus == nil {
+		return
+	}
+	b, _ := json.Marshal(model.Notification{Level: "warn", Text: text, Ref: t.ID})
+	e.d.Bus.Publish(model.Event{Kind: model.EvNotify, Time: e.d.Clock(), Session: t.Session, Task: t.ID, Source: "core", Data: b})
+}
+
+// Respond sends the user's choice for a pending permission request of a
+// headless task back to the agent. An empty optionID declines (cancels) it.
+func (e *Engine) Respond(id, requestID model.ID, optionID string) error {
+	e.mu.Lock()
+	r, ok := e.recs[id]
+	var proc Process
+	pending := false
+	if ok {
+		proc = r.proc
+		for _, p := range r.Task.Permissions {
+			pending = pending || p.ID == requestID
+		}
+	}
+	e.mu.Unlock()
+	if !ok {
+		return errors.New("tasks: unknown task " + string(id))
+	}
+	rp, can := proc.(Responder)
+	if !pending || !can {
+		return errors.New("tasks: no pending permission request " + string(requestID))
+	}
+	return rp.Respond(string(requestID), optionID)
 }
 
 func (e *Engine) onExit(id model.ID, proc Process, res Result) {
@@ -779,6 +834,7 @@ func (e *Engine) onExit(id model.ID, proc Process, res Result) {
 		return
 	}
 	r.interrupted = false
+	r.Task.Permissions = nil
 	if res.Text != "" {
 		r.Task.Result = res.Text
 	}

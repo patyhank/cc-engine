@@ -41,6 +41,11 @@ func (b *fakeBus) Publish(ev model.Event) { b.mu.Lock(); b.ev = append(b.ev, ev)
 func (b *fakeBus) Subscribe(...model.EventKind) (<-chan model.Event, func()) {
 	return make(chan model.Event), func() {}
 }
+func (b *fakeBus) events() []model.Event {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]model.Event(nil), b.ev...)
+}
 func (b *fakeBus) count() int { b.mu.Lock(); defer b.mu.Unlock(); return len(b.ev) }
 
 type fakeProjects struct{ p model.Project }
@@ -548,6 +553,55 @@ func TestHeadlessRunAndResult(t *testing.T) {
 	if v.e.AgentRef(task.ID) != "agent-sess-1" {
 		t.Fatalf("agent ref %q", v.e.AgentRef(task.ID))
 	}
+}
+
+type permProc struct {
+	fakeProc
+	got chan string
+}
+
+func (p *permProc) Respond(req, opt string) error { p.got <- req + ":" + opt; return nil }
+
+func TestHeadlessPermissionBlocksAndResponds(t *testing.T) {
+	v := newEnv(t, Config{})
+	pp := &permProc{fakeProc: fakeProc{done: make(chan Result, 2), killed: make(chan struct{}), ref: "r"}, got: make(chan string, 1)}
+	var upd func(Update)
+	v.e.d.Runner = runnerFunc(func(on func(Update)) Process { upd = on; return pp })
+	p := prop(model.ModeHeadless)
+	p.Agent = model.AgentClaude
+	task, _ := v.e.Propose(context.Background(), rootSes, p)
+	if _, err := v.e.Confirm(context.Background(), task.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	upd(Update{Permission: &model.PermissionRequest{ID: "p-1", Title: "rm -rf build", Options: []model.PermissionOption{{OptionID: "allow", Name: "Allow once", Kind: "allow_once"}}}})
+	got, _ := v.e.Get(task.ID)
+	if got.State != model.TaskBlocked || len(got.Permissions) != 1 {
+		t.Fatalf("%+v", got)
+	}
+	if err := v.e.Respond(task.ID, "nope", "allow"); err == nil {
+		t.Fatal("unknown request must fail")
+	}
+	if err := v.e.Respond(task.ID, "p-1", "allow"); err != nil || <-pp.got != "p-1:allow" {
+		t.Fatalf("respond: %v", err)
+	}
+	upd(Update{PermissionDone: "p-1"})
+	got, _ = v.e.Get(task.ID)
+	if got.State != model.TaskRunning || len(got.Permissions) != 0 {
+		t.Fatalf("%+v", got)
+	}
+	notified := false
+	for _, ev := range v.bus.events() {
+		notified = notified || ev.Kind == model.EvNotify
+	}
+	if !notified {
+		t.Fatal("no notification published")
+	}
+}
+
+type runnerFunc func(on func(Update)) Process
+
+func (f runnerFunc) Start(_ context.Context, _ core.LaunchPlan, on func(Update)) (Process, error) {
+	return f(on), nil
 }
 
 func TestHeadlessFailure(t *testing.T) {
