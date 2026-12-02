@@ -1,0 +1,11 @@
+# cc-engine
+
+A Go desktop app (MyGo + libghostty) that lets terminal coding agents — Claude Code, Codex, OpenCode, Grok Build, Antigravity (agy) — work together and hand tasks to each other through terminals, hooks, mods and MCP, without using ACP. It adds three things on top:
+
+- a Multi-Agent Adversarial Council Review
+- root-cause analysis for bug fixes
+- skills the app learns and refines on its own
+
+Status: planning. See [docs/PLAN.md](docs/PLAN.md).
+
+License: All Rights Reserved (see LICENSE).
