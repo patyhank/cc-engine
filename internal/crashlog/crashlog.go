@@ -13,6 +13,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/patyhank/cc-engine/internal/paths"
@@ -133,7 +134,25 @@ func Setup(name string) (string, error) {
 	current = r
 	mu.Unlock()
 	log.SetOutput(io.MultiWriter(r, bestEffort{os.Stderr}))
+	setCrashOutput(name)
 	return path, nil
+}
+
+// setCrashOutput sends what the runtime prints when the process dies — an
+// unrecovered panic on any goroutine, or a fatal error such as "concurrent
+// map writes" that recover cannot catch — to paths.Logs()/<name>-crash.log.
+// A GUI process has no visible stderr, so without it such deaths vanish.
+func setCrashOutput(name string) {
+	if testing.Testing() {
+		return // the runtime would hold the file open past the test's temp dir
+	}
+	f, err := os.OpenFile(filepath.Join(paths.Logs(), name+"-crash.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return
+	}
+	fmt.Fprintf(f, "\n=== %s pid %d started %s\n", name, os.Getpid(), time.Now().Format(time.RFC3339))
+	_ = debug.SetCrashOutput(f, debug.CrashOptions{})
+	_ = f.Close() // SetCrashOutput keeps its own duplicate
 }
 
 // Close stops file logging (the logger goes back to stderr).

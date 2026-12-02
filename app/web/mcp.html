@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MCP 伺服器</title>
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="mcp.css">
+<link rel="stylesheet" href="fonts/fonts.css">
+</head><body>
+<!-- Unified MCP server management (settings page, shown as the right-panel "MCP" view).
+     Bridge methods: mcp.list, mcp.save, mcp.delete, mcp.candidates, mcp.import (internal/mcpconf);
+     falls back to the mock bridge in a plain browser. -->
+<header class="mhead row">
+  <strong>MCP 伺服器</strong>
+  <span id="count" class="dim mono"></span>
+  <span class="grow"></span>
+  <button id="btn-import" class="btn sm" type="button" title="從 Claude Code、Codex 等現有設定匯入"></button>
+  <button id="btn-add" class="btn sm primary" type="button"></button>
+</header>
+<main id="list" class="grow scroll" aria-live="polite"></main>
+<script src="mock.js"></script>
+<script src="md.js"></script>
+<script src="icons.js"></script>
+<script src="common.js"></script>
+<script src="mcp.js"></script>
+</body></html>

@@ -108,8 +108,9 @@ type gui struct {
 	menuOpen  bool
 	extKeys   []extKey // extension command keybindings (guarded by mu)
 	toast     string
-	usageTxt  string // UsageStatusText of the latest snapshot (guarded by mu)
-	usageSev  string // its severity: ok, warn, err or ""
+	usageTxt  string    // UsageStatusText of the latest snapshot (guarded by mu)
+	usageSev  string    // its severity: ok, warn, err or ""
+	bind      *Bindings // bridge dispatcher (set by Run); used by the MCP indicator
 
 	fontBusy   bool   // the Chinese font is downloading
 	fontStatus string // its progress, shown in the status bar
@@ -666,6 +667,7 @@ func (g *gui) paletteItems() []command.Item {
 		{ID: "panel.toggle", Title: "顯示 / 隱藏右側面板"},
 		{ID: "panel.artifacts", Title: "右側面板: 成品"},
 		{ID: "panel.tasks", Title: "右側面板: 任務"},
+		{ID: "mcp.open", Title: "MCP 伺服器", Detail: "管理所有 agent 共用的 MCP 設定", Keywords: "mcp plug server"},
 		{ID: "tab.close", Title: "關閉目前分頁", Disabled: g.activeSession == ""},
 		{ID: "tab.next", Title: "下一個分頁", Shortcut: command.Shortcut{Mods: ui.Ctrl, Key: ui.KeyTab}},
 		{ID: "tab.prev", Title: "上一個分頁", Shortcut: command.Shortcut{Mods: ui.Ctrl | ui.Shift, Key: ui.KeyTab}},
@@ -693,6 +695,8 @@ func (g *gui) paletteItems() []command.Item {
 
 func (g *gui) runCommand(id string) {
 	switch {
+	case id == "mcp.open":
+		g.showMCP()
 	case id == "session.new":
 		g.launch(tabSpec{})
 	case id == "session.advanced":
@@ -843,8 +847,8 @@ func (g *gui) focusACP(id model.ID) {
 }
 
 func (g *gui) panelTitles() ([]string, []string) {
-	titles := []string{"成品", "任務", "用量"}
-	views := []string{"artifacts", "tasks", "usage"}
+	titles := []string{"成品", "任務", "用量", "MCP"}
+	views := []string{"artifacts", "tasks", "usage", "mcp"}
 	if ex := g.svc.Extensions; ex != nil {
 		for _, v := range ex.Views() { // panels first, then tabs
 			titles = append(titles, v.Panel.Title)
@@ -857,6 +861,9 @@ func (g *gui) panelTitles() ([]string, []string) {
 func panelURL(view string, project model.ID) string {
 	if view == "usage" {
 		return "/usage.html"
+	}
+	if view == "mcp" {
+		return "/mcp.html"
 	}
 	return "/panel.html?view=" + view + "&project=" + string(project)
 }
@@ -1178,6 +1185,7 @@ func (g *gui) dropdown(c *ui.Context, snap snapshot, closeFlag *bool) {
 			g.menuItem(c, "m-p-"+string(p.ID), ico, p.Name, fmt.Sprintf("%d 個資料夾", len(p.Folders)), func() { g.switchProject(pid) }, closeFlag)
 		}
 		ui.Divider(c)
+		g.menuItem(c, "m-mcp", "plug", "MCP 伺服器…", "", g.showMCP, closeFlag)
 		g.menuItem(c, "m-pal", "search", "命令面板", "Ctrl+Shift+P", func() { g.pal.Open = true }, closeFlag)
 		g.menuItem(c, "m-about", "", "關於 CC Engine "+Version, "", func() { g.toast = "CC Engine " + Version }, closeFlag)
 	})
@@ -1355,6 +1363,7 @@ func (g *gui) contextBar(c *ui.Context, snap snapshot, s *model.Session) {
 		ui.Select(c.Key("cb-a"), &b.agent, alabels).Width(z(selectWidth(alabels, b.agent, 110, 180)))
 		ui.Select(c.Key("cb-m"), &b.mdl, mlabels).Width(z(selectWidth(mlabels, b.mdl, 140, 320)))
 		ui.Row(c).Grow(1)
+		g.mcpIndicator(c, s)
 		if !s.Agent.UsesACP() {
 			col := colDim
 			tip := "結構化檢視 (Ctrl+Shift+O)"
@@ -1559,6 +1568,8 @@ func panelIcon(view string) string {
 		return "box"
 	case view == "tasks":
 		return "list-tree"
+	case view == "mcp":
+		return "plug"
 	case strings.Contains(view, "hall"):
 		return "compass"
 	case strings.Contains(view, "council"):

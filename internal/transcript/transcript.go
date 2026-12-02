@@ -51,6 +51,9 @@ type lineParser interface {
 }
 
 type tail struct {
+	// rd serializes reads of this source: the watcher and an Ingest from
+	// a hook can both read it, and the parser keeps unsynchronized state.
+	rd     sync.Mutex
 	offset int64
 	parser lineParser
 	// snapshot sources: key -> fingerprint of what was last emitted
@@ -181,6 +184,7 @@ func (s *Store) Ingest(session model.ID, agent model.AgentID, path string) error
 	}
 	s.mu.Unlock()
 
+	t.rd.Lock()
 	switch kind {
 	case srcLines:
 		items, err = s.readLines(t, agent, path)
@@ -189,6 +193,7 @@ func (s *Store) Ingest(session model.ID, agent model.AgentID, path string) error
 	default:
 		items, err = s.readSnapshot(t, agent, path)
 	}
+	t.rd.Unlock()
 	s.mu.Lock()
 	for i := range items {
 		items[i] = s.fill(items[i])
