@@ -20,6 +20,7 @@ type Defect struct {
 	ID           model.ID  `json:"id"`
 	Time         time.Time `json:"time"`
 	Session      model.ID  `json:"session,omitempty"`
+	Project      model.ID  `json:"project,omitempty"`
 	Symptom      string    `json:"symptom"`
 	FixSummary   string    `json:"fixSummary,omitempty"`
 	Cause        string    `json:"cause,omitempty"`

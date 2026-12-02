@@ -71,8 +71,9 @@ type Reminder struct {
 	Defect    model.ID `json:"defect,omitempty"`   // linked knowledge-base record
 	Question  string   `json:"question,omitempty"` // the short question shown on the card
 	Dismissed bool     `json:"dismissed,omitempty"`
-	Task      model.ID `json:"task,omitempty"` // delegated task proposed from this reminder
-	Sent      bool     `json:"sent,omitempty"` // a prompt was injected back into the session
+	Project   model.ID `json:"project,omitempty"` // owning project (the panel's 目前專案 filter)
+	Task      model.ID `json:"task,omitempty"`    // delegated task proposed from this reminder
+	Sent      bool     `json:"sent,omitempty"`    // a prompt was injected back into the session
 	// SessionTitle is filled in when the panel asks for state; it is never stored.
 	SessionTitle string `json:"sessionTitle,omitempty"`
 }
@@ -92,6 +93,7 @@ type sessState struct {
 	debugging bool
 	prompt    string
 	fileTurns map[string]int
+	turnRem   model.ID // surface-patch reminder already shown this turn; later hits update it
 }
 
 // Ext is the root-cause extension.
@@ -231,6 +233,7 @@ func (e *Ext) OnHook(ctx context.Context, h extapi.Host, ev model.HookEvent, ses
 	case "UserPromptSubmit":
 		e.mu.Lock()
 		s := e.state(session)
+		s.turnRem = ""
 		if !isRCAPrompt(ev.Prompt) { // our own injected prompt is not the symptom
 			s.prompt = ev.Prompt
 			if looksLikeDebugging(ev.Prompt) {
@@ -293,6 +296,7 @@ func (e *Ext) onStop(ctx context.Context, h extapi.Host, ev model.HookEvent, ses
 	}
 	s.changes, s.size = nil, 0
 	e.mu.Unlock()
+	defer func() { e.mu.Lock(); e.state(session).turnRem = ""; e.mu.Unlock() }()
 	if skip || !set.Reminders {
 		return
 	}
@@ -303,7 +307,7 @@ func (e *Ext) onStop(ctx context.Context, h extapi.Host, ev model.HookEvent, ses
 	}
 	// Recurrence against the knowledge base.
 	if debugging && e.kb != nil {
-		if hits := e.kb.Search(prompt+" "+ev.Message, 1); len(hits) > 0 && hits[0].Matched >= 3 && hits[0].Score >= 4 {
+		if hits := e.filterHits(scopeFilter{Project: e.projectOf("", session, nil)}, e.kb.Search(prompt+" "+ev.Message, 5)); len(hits) > 0 && hits[0].Matched >= 3 && hits[0].Score >= 4 {
 			dd := hits[0].Defect
 			defID = dd.ID
 			extra += fmt.Sprintf(" 與缺陷知識庫中的舊案例相似：「%s」（根因：%s）。上次只修了表面嗎？", clip(dd.Symptom, 60), clip(dd.Cause, 60))
@@ -366,6 +370,7 @@ func (e *Ext) remind(h extapi.Host, session model.ID, reason string, d Detection
 		return
 	}
 	s.reminded[sig] = true
+	prev := s.turnRem
 	e.mu.Unlock()
 
 	var sb strings.Builder
@@ -377,17 +382,34 @@ func (e *Ext) remind(h extapi.Host, session model.ID, reason string, d Detection
 		sb.WriteString(strings.TrimSpace(" " + extra))
 	}
 	text := sb.String()
+	question := "上次只修了表面嗎？"
+	if reason == "surface_patch" {
+		question = "這次修改看起來像表面修補：" + d.Summary() + "。"
+	}
+	// The findings accumulate over a turn: refresh this turn's card instead of stacking a new one per edit.
+	if old, found := e.findReminder(prev); reason == "surface_patch" && prev != "" && found && !old.Dismissed {
+		if rem, ok := e.updateReminder(prev, func(r *Reminder) {
+			r.Text, r.Findings, r.Question, r.Time = text, d.Findings, question, e.now()
+			if defect != "" {
+				r.Defect = defect
+			}
+		}); ok {
+			_ = h.UI().Post(PanelID, map[string]any{"type": "reminder", "reminder": rem})
+			return
+		}
+	}
 	data, _ := json.Marshal(map[string]any{"kind": reason, "findings": d.Findings, "action": "rootcause.start"})
 	h.UI().Decorate(session, model.OutputItem{
 		ID: model.NewID("o"), Session: session, Kind: model.OutNotice, Time: e.now(),
 		Text: text, Source: ExtID, Data: data,
 	})
-	question := "上次只修了表面嗎？"
-	if reason == "surface_patch" {
-		question = "這次修改看起來像表面修補：" + d.Summary() + "。"
-	}
 	rem := e.addReminder(Reminder{Time: e.now(), Session: session, Reason: reason, Text: text, Findings: d.Findings,
-		Defect: defect, Question: question})
+		Defect: defect, Question: question, Project: e.projectOf("", session, nil)})
+	if reason == "surface_patch" {
+		e.mu.Lock()
+		e.state(session).turnRem = rem.ID
+		e.mu.Unlock()
+	}
 	_ = h.UI().Post(PanelID, map[string]any{"type": "reminder", "reminder": rem})
 }
 

@@ -3,7 +3,9 @@ package rootcause
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -394,5 +396,46 @@ func TestManifestAndPanel(t *testing.T) {
 	}
 	if !json.Valid(m.Contributes.Settings) {
 		t.Fatal("settings schema invalid")
+	}
+}
+
+func TestSurfaceReminderOncePerTurn(t *testing.T) {
+	e, h := newExt(t, "")
+	ctx := context.Background()
+	for i := 0; i < 6; i++ {
+		ev := model.HookEvent{Name: "PostToolUse", Tool: "Edit", Raw: editRaw("a.js", "run()", fmt.Sprintf("try { run%d() } catch (e) {\n}", i))}
+		e.OnHook(ctx, h, ev, "s-1")
+	}
+	e.OnHook(ctx, h, model.HookEvent{Name: "Stop"}, "s-1")
+	if len(h.notices) != 1 {
+		t.Fatalf("want 1 notice per turn, got %d", len(h.notices))
+	}
+	rs := e.visibleReminders()
+	if len(rs) != 1 || !strings.Contains(rs[0].Text, "×6") {
+		t.Fatalf("reminders: %+v", rs)
+	}
+	// next turn may remind again
+	e.OnHook(ctx, h, model.HookEvent{Name: "UserPromptSubmit", Prompt: "next"}, "s-1")
+	e.OnHook(ctx, h, model.HookEvent{Name: "PostToolUse", Tool: "Edit", Raw: editRaw("b.js", "go()", "try { go() } catch (e) {\n}")}, "s-1")
+	if len(h.notices) != 2 {
+		t.Fatalf("second turn: %d notices", len(h.notices))
+	}
+}
+
+func TestPanelScopeFilter(t *testing.T) {
+	e, _ := newExt(t, "")
+	ds := []Defect{{ID: "d1", Project: "p1"}, {ID: "d2", Project: "p2"}}
+	if got := e.filterDefects(scopeFilter{Project: "p1"}, ds); len(got) != 1 || got[0].ID != "d1" {
+		t.Fatalf("project scope: %+v", got)
+	}
+	if got := e.filterDefects(scopeFilter{Project: "p1", Scope: "all"}, ds); len(got) != 2 {
+		t.Fatalf("all scope: %+v", got)
+	}
+	rs := []Reminder{{ID: "r1", Project: "p2"}}
+	if got := e.filterReminders(scopeFilter{Project: "p1"}, rs); len(got) != 0 {
+		t.Fatalf("reminder leaked across projects: %+v", got)
+	}
+	if !underDir(`C:\Users\x\Proj\src\a.go`, `c:\users\x\proj`) && filepath.Separator == '\\' {
+		t.Fatal("underDir")
 	}
 }

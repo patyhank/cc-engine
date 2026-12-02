@@ -8,7 +8,7 @@
   if (q.get("view")) document.body.classList.add("embedded");
   var tabsEl = document.getElementById("tabs"), viewEl = document.getElementById("view");
   var scopeSel = document.getElementById("scope"), pname = document.getElementById("pname");
-  var mounted = {}, current = "";
+  var mounted = {}, current = "", extFrames = [];
 
   /* project ids whose items should be shown */
   ctx.projectIds = function () {
@@ -37,8 +37,10 @@
       if (!v) { root.replaceChildren(h("div", { class: "empty" }, "找不到擴充面板 " + viewId)); return; }
       var btn = tabsEl.querySelector('[data-view="ext:' + viewId + '"]');
       if (btn && btn.firstChild) btn.firstChild.textContent = v.panel.title || viewId;
-      fr.src = "ext/" + encodeURIComponent(v.ext) + "/panel/" + encodeURIComponent(viewId) + "/" + v.panel.entry +
+      fr.dataset.base = "ext/" + encodeURIComponent(v.ext) + "/panel/" + encodeURIComponent(viewId) + "/" + v.panel.entry +
         "?project=" + encodeURIComponent(ctx.project) + "&session=" + encodeURIComponent(q.get("session") || "");
+      fr.src = fr.dataset.base + "&scope=" + encodeURIComponent(ctx.scope);
+      extFrames.push(fr);
     }, function (e) { root.replaceChildren(h("div", { class: "empty" }, "擴充面板載入失敗：" + (e && e.message || e))); });
   }
 
@@ -70,6 +72,8 @@
   scopeSel.addEventListener("change", function () {
     ctx.scope = scopeSel.value;
     Object.keys(cce.views).forEach(function (k) { cce.views[k].rescope && mounted[k] && cce.views[k].rescope(); });
+    /* extension pages read the scope from their URL: reload them with the new one */
+    extFrames.forEach(function (fr) { fr.src = fr.dataset.base + "&scope=" + encodeURIComponent(ctx.scope); });
   });
 
   cce.call("projects.list").then(function (ps) {
