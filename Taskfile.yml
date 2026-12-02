@@ -1,0 +1,108 @@
+# https://taskfile.dev — run `task --list`
+version: "3"
+
+dotenv: [".env"]
+
+vars:
+  EXE: bin/cc-engine.exe
+  VERSION:
+    sh: git describe --tags --abbrev=0 2>/dev/null || echo 0.1.0
+  COMMIT:
+    sh: git rev-parse --short HEAD
+  LDFLAGS: -s -w -H windowsgui -X main.version={{.VERSION}} -X main.commit={{.COMMIT}}
+  SIGN_DIR: .tools/artifact-signing
+  SIGN_PKG_VERSION: 1.0.151
+  SIGNTOOL:
+    sh: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/find-signtool.ps1
+
+tasks:
+  default:
+    cmds: [task: build]
+
+  icon:
+    desc: Rebuild PNG sizes and icon.ico from the pixel-art sources (needs ImageMagick)
+    dir: assets/icon
+    sources: [icon-16.svg, icon-32.svg]
+    generates: [icon.ico, icon-*.png]
+    cmds:
+      - magick -background none icon-16.svg png32:icon-16.png
+      - magick -background none icon-32.svg png32:icon-32.png
+      - for: [48, 64, 128, 256, 512]
+        cmd: magick icon-32.png -filter point -resize {{.ITEM}}x{{.ITEM}} png32:icon-{{.ITEM}}.png
+      - magick icon-16.png icon-32.png icon-48.png icon-64.png icon-128.png icon-256.png icon.ico
+
+  winres:
+    desc: Generate Windows resources (icon, manifest, version info) as .syso
+    sources: [winres/winres.json, assets/icon/*.png]
+    generates: [rsrc_windows_amd64.syso]
+    cmds:
+      - go tool go-winres make --in winres/winres.json --arch amd64 --product-version {{.VERSION}} --file-version {{.VERSION}}
+
+  build:
+    desc: Build bin/cc-engine.exe
+    deps: [winres]
+    cmds:
+      - go build -trimpath -ldflags "{{.LDFLAGS}}" -o {{.EXE}} .
+
+  run:
+    desc: Build and start the GUI
+    deps: [build]
+    cmds: ["{{.EXE}}"]
+
+  test:
+    desc: go vet + tests
+    cmds:
+      - go vet ./...
+      - go test ./...
+
+  fmt:
+    desc: Check gofmt
+    cmds:
+      - test -z "$(gofmt -l app ext internal pkg main.go)" || (gofmt -l app ext internal pkg main.go; exit 1)
+
+  check:
+    desc: fmt + vet + test
+    cmds: [task: fmt, task: test]
+
+  sign:tools:
+    desc: Fetch the Azure Artifact Signing client (signtool dlib) into .tools/
+    status:
+      - test -f {{.SIGN_DIR}}/pkg/bin/x64/Azure.CodeSigning.Dlib.dll
+    cmds:
+      - mkdir -p {{.SIGN_DIR}}
+      - curl -sSL -o {{.SIGN_DIR}}/pkg.nupkg https://www.nuget.org/api/v2/package/Microsoft.ArtifactSigning.Client/{{.SIGN_PKG_VERSION}}
+      - unzip -o -q {{.SIGN_DIR}}/pkg.nupkg -d {{.SIGN_DIR}}/pkg
+
+  sign:
+    desc: Sign bin/cc-engine.exe with Azure Artifact Signing (az login or AZURE_* service principal env)
+    deps: [sign:tools]
+    requires:
+      vars: [ARTIFACT_SIGNING_ENDPOINT, ARTIFACT_SIGNING_ACCOUNT, ARTIFACT_SIGNING_PROFILE]
+    vars:
+      FILE: '{{.FILE | default .EXE}}'
+    preconditions:
+      - sh: test -n "{{.SIGNTOOL}}"
+        msg: signtool.exe not found; install the Windows SDK or set SIGNTOOL
+      - sh: test -f "{{.FILE}}"
+        msg: "{{.FILE}} not found; run task build first"
+    cmds:
+      - >-
+        printf '{"Endpoint":"%s","CodeSigningAccountName":"%s","CertificateProfileName":"%s"}'
+        "{{.ARTIFACT_SIGNING_ENDPOINT}}" "{{.ARTIFACT_SIGNING_ACCOUNT}}" "{{.ARTIFACT_SIGNING_PROFILE}}"
+        > {{.SIGN_DIR}}/metadata.json
+      - >-
+        "{{.SIGNTOOL}}" sign /v /fd SHA256 /tr http://timestamp.acs.microsoft.com /td SHA256
+        /d "CC Engine" /dlib "{{.SIGN_DIR}}/pkg/bin/x64/Azure.CodeSigning.Dlib.dll"
+        /dmdf "{{.SIGN_DIR}}/metadata.json" "{{.FILE}}"
+      - '"{{.SIGNTOOL}}" verify /pa /v "{{.FILE}}"'
+
+  release:
+    desc: Clean build, checks, then sign
+    cmds:
+      - task: check
+      - task: build
+      - task: sign
+
+  clean:
+    cmds:
+      - rm -rf bin rsrc_windows_*.syso

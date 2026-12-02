@@ -15,6 +15,11 @@ import (
 	"github.com/patyhank/cc-engine/internal/relay"
 )
 
+var (
+	version = "dev" // set by -ldflags in Taskfile.yml
+	commit  = ""
+)
+
 func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
