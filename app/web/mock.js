@@ -175,6 +175,40 @@
     "ext.call": function (a) { throw new Error("mock: 沒有擴充 " + (a && a.ext)); }
   };
 
+  /* MCP management (internal/mcpconf bindings) */
+  var mcpServers = [
+    { name: "filesystem", transport: "stdio", command: "npx", args: ["-y", "@modelcontextprotocol/server-filesystem", "C:\\work"], env: {}, enabled: true, agents: [], projects: [], source: "cce" },
+    { name: "github", transport: "http", url: "https://api.githubcopilot.com/mcp/", headers: { Authorization: "Bearer ghp_mockmockmock1234" }, enabled: true, agents: ["claude", "codex"], projects: [], source: "匯入自 Claude Code" },
+    { name: "postgres", transport: "stdio", command: "uvx", args: ["mcp-server-postgres", "--readonly"], env: { DATABASE_URL: "postgres://app:s3cret@localhost/checkout", PGAPIKEY: "k-12345" }, enabled: false, agents: [], projects: ["p-a1"], source: "匯入自 Codex" },
+    { name: "docs-search", transport: "sse", url: "http://localhost:8931/sse", headers: {}, enabled: true, agents: [], projects: ["p-a1", "p-b2"], source: "cce" }
+  ];
+  var mcpCands = [
+    { name: "filesystem", agent: "claude", transport: "stdio", command: "npx", args: ["-y", "@modelcontextprotocol/server-filesystem"], imported: true },
+    { name: "playwright", agent: "claude", transport: "stdio", command: "npx", args: ["@playwright/mcp@latest"] },
+    { name: "sentry", agent: "claude", transport: "http", url: "https://mcp.sentry.dev/mcp" },
+    { name: "context7", agent: "codex", transport: "stdio", command: "npx", args: ["-y", "@upstash/context7-mcp"] },
+    { name: "memory", agent: "opencode", transport: "stdio", command: "npx", args: ["-y", "@modelcontextprotocol/server-memory"] }
+  ];
+  methods["mcp.list"] = function () { return clone(mcpServers); };
+  methods["mcp.save"] = function (a) {
+    var s = clone(a.server || a), i = mcpServers.findIndex(function (x) { return x.name === s.name; });
+    delete s.server; if (i >= 0) mcpServers[i] = s; else mcpServers.push(s); emit("mcp", {}); return clone(s);
+  };
+  methods["mcp.delete"] = function (a) { mcpServers = mcpServers.filter(function (x) { return x.name !== a.name; }); emit("mcp", {}); return {}; };
+  methods["mcp.candidates"] = function () { return clone(mcpCands); };
+  methods["mcp.import"] = function (a) {
+    (a.names || []).forEach(function (n) {
+      var c = mcpCands.filter(function (x) { return x.name === n; })[0];
+      if (c && !mcpServers.some(function (x) { return x.name === n; })) {
+        mcpServers.push({ name: c.name, transport: c.transport, command: c.command, args: c.args, url: c.url, env: {}, headers: {}, enabled: true, agents: [], projects: [], source: "匯入自 " + c.agent });
+        c.imported = true;
+      }
+    }); emit("mcp", {}); return {};
+  };
+  methods["mcp.sessionServers"] = function (a) {
+    return mcpServers.filter(function (s) { return s.enabled; }).map(function (s) { return { name: s.name, transport: s.transport, status: s.name === "docs-search" ? "failed" : "connected" }; });
+  };
+
   w.mygo = {
     __mock: true,
     /* real bridge: call("cce.Call", method, args); the old call("cce.<method>", args) shape still works */
