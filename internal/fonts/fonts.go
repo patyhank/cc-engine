@@ -4,7 +4,8 @@
 // TUIs use NF icons) and woff2 files for the WebViews (app/web/fonts).
 //
 // CJK: the embedded build has no CJK glyphs; Chinese falls back to the system
-// font. The "CN" build (~150 MB) is not embedded; see DownloadCN (TODO).
+// font. The optional "CN" build (~150 MB) is downloaded on demand (cn.go,
+// DownloadCN) into ~/.cce/fonts/maple-cn and used by the native terminal only.
 package fonts
 
 import (
@@ -15,9 +16,9 @@ import (
 // Family is the name the native UI and the terminal use.
 const Family = "Maple Mono NF"
 
-// TerminalFamily is the terminal's family list: Maple Mono first, then the
-// system's monospace font (and its CJK fallback).
-const TerminalFamily = Family + ", Cascadia Mono, monospace"
+// terminalBase is the terminal's family list without the CN build: Maple
+// Mono first, then the system's monospace font (and its CJK fallback).
+const terminalBase = Family + ", Cascadia Mono, monospace"
 
 //go:embed maple/*.ttf
 var files embed.FS

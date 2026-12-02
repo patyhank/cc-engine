@@ -38,7 +38,7 @@ func newPTYFactory(hotkey func(mods ui.Modifiers, key ui.Key) bool) termFactory 
 			Env:           spec.Env,
 			Theme:         wtTheme(),
 			DarkTheme:     wtTheme(),
-			Font:          terminal.Font{Family: fonts.TerminalFamily, Size: 13},
+			Font:          terminal.Font{Family: fonts.TerminalFamilyList(), Size: termFontSize},
 			NoExitMessage: false,
 			OnTitle:       spec.OnTitle,
 			OnExit:        spec.OnExit,

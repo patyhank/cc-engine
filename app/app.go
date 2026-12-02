@@ -36,6 +36,9 @@ func RunWith(d Deps) error {
 	if err := fonts.Register(ui.RegisterFont); err != nil {
 		log.Printf("cc-engine: fonts: %v", err)
 	}
+	if err := fonts.RegisterCN(ui.RegisterFont); err != nil { // optional download, if installed
+		log.Printf("cc-engine: fonts (CN): %v", err)
+	}
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil // the first instance was asked to focus itself
 	}
