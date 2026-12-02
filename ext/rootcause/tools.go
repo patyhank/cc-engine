@@ -319,6 +319,7 @@ func (e *Ext) Record(caller model.ID, r Report) (map[string]any, error) {
 		Siblings: r.Siblings, Prevention: r.Prevention, Files: r.Files, Module: moduleOf(r.Files),
 		Tags: tags, Depth: int(got), FixKind: kind,
 	}
+	d.Project = e.projectOf("", caller, r.Files)
 	if err := kb.Add(d); err != nil {
 		return nil, err
 	}
@@ -465,6 +466,8 @@ func (e *Ext) HandleView(ctx context.Context, _ extapi.Host, view, method string
 
 // HandlePanel serves the panel page's requests.
 func (e *Ext) HandlePanel(ctx context.Context, view, method string, args json.RawMessage) (any, error) {
+	var sc scopeFilter
+	_ = json.Unmarshal(args, &sc)
 	switch method {
 	case "state":
 		kb := e.ensureKB()
@@ -472,15 +475,14 @@ func (e *Ext) HandlePanel(ctx context.Context, view, method string, args json.Ra
 		if kb != nil {
 			ds = kb.All()
 		}
-		e.mu.Lock()
-		e.mu.Unlock()
-		return map[string]any{"defects": ds, "reminders": e.visibleReminders(), "runs": e.Runs(), "settings": e.settings()}, nil
+		return map[string]any{"defects": e.filterDefects(sc, ds), "reminders": e.filterReminders(sc, e.visibleReminders()),
+			"runs": e.filterRuns(sc, e.Runs()), "settings": e.settings()}, nil
 	case "search":
 		var a struct {
 			Query string `json:"query"`
 		}
 		_ = json.Unmarshal(args, &a)
-		return e.Search(a.Query, 20), nil
+		return e.filterHits(sc, e.Search(a.Query, 50)), nil
 	case "remind.dismiss", "remind.task", "remind.send":
 		var a struct {
 			ID model.ID `json:"id"`

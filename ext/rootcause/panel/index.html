@@ -148,6 +148,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const call = (method, args) => bridge.call("cce.Call", "ext.call", {ext:"ext.rootcause", view:"rootcause", method, args});
 const mySession = () => new URLSearchParams(location.search).get("session") || "";
+const SCOPE = () => { const p = new URLSearchParams(location.search); return {project: p.get("project") || "", scope: p.get("scope") || "project"}; };
+const inScope = r => { const s = SCOPE(); return !s.project || s.scope === "all" || !r.project || r.project === s.project; };
 const LAYERS = [["L0","症狀"],["L1","直接原因"],["L2","機制"],["L3","成因"],["L4","系統性預防"]];
 const STATUS = {submitted:["已送出","warn"],analyzing:["分析中","acc"],analyzed:["已提交分析","acc"],recorded:["已記錄","ok"],abandoned:["已放棄","dim"]};
 let runs = [];
@@ -188,7 +190,7 @@ $("runs").onclick = async e => {
   const res = await call(b.dataset.act, {id: r.id}).catch(()=>null);
   if (res && res.runs) { runs = res.runs; renderRuns(); }
 };
-function upsertRun(r){ const i = runs.findIndex(x => x.id === r.id); if (i>=0) runs[i]=r; else runs.push(r); renderRuns(); }
+function upsertRun(r){ if (!inScope(r)) return; const i = runs.findIndex(x => x.id === r.id); if (i>=0) runs[i]=r; else runs.push(r); renderRuns(); }
 setInterval(() => { document.querySelectorAll("#runs .card").forEach(c => { const r = runs.find(x => x.id===c.dataset.id); const el = c.querySelector(".el"); if (r && el && active(r)) el.textContent = elapsed(r); }); }, 1000);
 let reminders = [];
 const REASON = {recurrence:["復發","b-warn"], surface_patch:["表面修補","b-warn"]};
@@ -374,8 +376,8 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("keydown", e => { if(e.key==="Escape"&&detailId) closeDetail(); if((e.key==="Enter"||e.key===" ")&&e.target.matches("[data-open],.node-h")){ e.preventDefault(); e.target.click(); } });
 
-async function refresh(){ const s = await call("state", {}); runs = s.runs||[]; renderRuns(); renderDefects(s.defects||[]); renderReminders(s.reminders||[]); }
-$("go").onclick = async () => { const q=$("q").value.trim(); if(!q){ ranked=null; return renderDefects(); } const hits=await call("search",{query:q}); ranked=(hits||[]).map(x=>x.defect||x); flt.q=""; renderDefects(); };
+async function refresh(){ const s = await call("state", SCOPE()); runs = s.runs||[]; renderRuns(); renderDefects(s.defects||[]); renderReminders(s.reminders||[]); }
+$("go").onclick = async () => { const q=$("q").value.trim(); if(!q){ ranked=null; return renderDefects(); } const hits=await call("search",{...SCOPE(), query:q}); ranked=(hits||[]).map(x=>x.defect||x); flt.q=""; renderDefects(); };
 $("q").oninput = () => { ranked=null; flt.q=$("q").value.trim(); renderDefects(); };
 $("q").onkeydown = e => { if(e.key==="Enter") $("go").click(); };
 $("rca").onclick = () => call("start", {session: mySession()}).then(res => { if(res&&res.runs){ runs=res.runs; renderRuns(); } }).catch(e=>alert(e.message||e));
