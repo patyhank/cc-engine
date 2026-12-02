@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/patyhank/cc-engine/internal/core"
+	"github.com/patyhank/cc-engine/internal/transcript"
 	"github.com/patyhank/cc-engine/pkg/model"
 )
 
@@ -408,6 +409,10 @@ func (m *Manager) HandleHook(ev model.Event) {
 		if h.AgentRef != "" {
 			e.sess.AgentRef = h.AgentRef
 		}
+		if h.Transcript == "" && e.sess.Agent == model.AgentOpenCode && e.sess.AgentRef != "" {
+			// opencode hooks carry no transcript path; its session lives in opencode.db
+			h.Transcript = transcript.OpenCodeRef("", e.sess.AgentRef)
+		}
 		if h.Transcript != "" {
 			e.sess.Transcript = h.Transcript
 			if !e.tailing {
@@ -426,10 +431,24 @@ func (m *Manager) HandleHook(ev model.Event) {
 	if sess.Transcript != "" {
 		m.ingest(sess)
 		if startTail {
-			go m.tail(id)
+			if w, ok := m.deps.Output.(liveWatcher); ok {
+				ctx := m.ctx
+				if ctx == nil {
+					ctx = context.Background()
+				}
+				_ = w.Watch(ctx, id, sess.Agent, sess.Transcript)
+			} else {
+				go m.tail(id)
+			}
 		}
 	}
 	m.hookTask(sess, h)
+}
+
+// liveWatcher is implemented by outputs that tail a transcript on file change
+// (transcript.Store); others fall back to polling in tail.
+type liveWatcher interface {
+	Watch(ctx context.Context, session model.ID, agent model.AgentID, path string) error
 }
 
 // ingest reads what the agent appended to its transcript into the output pane.

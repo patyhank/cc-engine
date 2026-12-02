@@ -25,6 +25,13 @@ type ocPart struct {
 		Status string          `json:"status"`
 		Input  json.RawMessage `json:"input"`
 		Title  string          `json:"title"`
+		Meta   struct {
+			Files []struct {
+				FilePath  string `json:"filePath"`
+				Additions int    `json:"additions"`
+				Deletions int    `json:"deletions"`
+			} `json:"files"`
+		} `json:"metadata"`
 	} `json:"state"`
 }
 
@@ -34,6 +41,23 @@ type ocInfo struct {
 	Time struct {
 		Created int64 `json:"created"`
 	} `json:"time"`
+}
+
+// ocPatchSummary summarizes opencode's apply_patch: the finished call's
+// metadata lists per-file additions/deletions; before that the patch text does.
+func ocPatchSummary(p ocPart, in map[string]any) string {
+	if fs := p.State.Meta.Files; len(fs) > 0 {
+		add, del := 0, 0
+		for _, f := range fs {
+			add += f.Additions
+			del += f.Deletions
+		}
+		if len(fs) == 1 {
+			return join(shortPath(fs[0].FilePath), plusMinus(add, del))
+		}
+		return join(fmt.Sprintf("%d 個檔案", len(fs)), plusMinus(add, del))
+	}
+	return summarizePatch(str(in, "patchText", "patch"))
 }
 
 func ocTime(ms int64, fallback time.Time) time.Time {
@@ -64,7 +88,11 @@ func ocItems(info ocInfo, parts []ocPart, now core.Clock) []keyed {
 			out = append(out, keyed{key, model.OutputItem{Kind: k, Time: ts, Text: p.Text}})
 		case "tool":
 			st := map[string]string{"completed": "ok", "error": "error", "running": "running", "pending": "running"}[p.State.Status]
-			sum := summarizeTool(p.Tool, decodeMap(p.State.Input))
+			in := decodeMap(p.State.Input)
+			sum := summarizeTool(p.Tool, in)
+			if p.Tool == "apply_patch" {
+				sum = ocPatchSummary(p, in)
+			}
 			if sum == "" {
 				sum = p.State.Title
 			}
