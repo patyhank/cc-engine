@@ -83,6 +83,10 @@ func (m *Manager) ACPSession(id model.ID) *acp.Session {
 // as soon as the tab exists; the agent is started in the background and its
 // failures show up in the conversation.
 func (m *Manager) OpenACP(ctx context.Context, req core.OpenRequest) (model.Session, error) {
+	return m.openACP(ctx, req, "")
+}
+
+func (m *Manager) openACP(ctx context.Context, req core.OpenRequest, id model.ID) (model.Session, error) {
 	if m.deps.Agents == nil {
 		return model.Session{}, errors.New("app: no agents service")
 	}
@@ -107,7 +111,9 @@ func (m *Manager) OpenACP(ctx context.Context, req core.OpenRequest) (model.Sess
 			}
 		}
 	}
-	id := model.NewID("s")
+	if id == "" {
+		id = model.NewID("s")
+	}
 	lr := core.LaunchRequest{
 		Agent: req.Agent, Model: req.Model, Dir: dir, ExtraDirs: extra, Session: id,
 		Prompt: req.Prompt, Images: req.Images, Resume: req.Resume,
@@ -136,7 +142,7 @@ func (m *Manager) OpenACP(ctx context.Context, req core.OpenRequest) (model.Sess
 	sess := model.Session{
 		ID: id, Title: title, Agent: req.Agent, Model: req.Model, Project: req.Project,
 		Folder: req.Folder, Dir: dir, Worktree: req.Worktree, Branch: req.Branch, Task: req.Task,
-		State: model.StateIdle, Created: m.now(),
+		State: model.StateIdle, Created: m.now(), AgentRef: req.Resume,
 	}
 	if sess.Folder == "" {
 		sess.Folder = dir
@@ -154,6 +160,7 @@ func (m *Manager) OpenACP(ctx context.Context, req core.OpenRequest) (model.Sess
 				e.sess.AgentRef = ref
 			}
 			m.mu.Unlock()
+			m.changed() // sessions.json keeps the id for the next launch
 		},
 		ReadRoots: []string{filepath.Dir(paths.Attachments("_"))},
 	})
@@ -161,10 +168,7 @@ func (m *Manager) OpenACP(ctx context.Context, req core.OpenRequest) (model.Sess
 	h.mu.Lock()
 	h.sess[id] = host
 	h.mu.Unlock()
-	m.mu.Lock()
-	m.entries[id] = &entry{sess: sess, argv: logArgv(plan.Argv), started: m.now()}
-	m.order = append(m.order, id)
-	m.mu.Unlock()
+	m.install(id, &entry{sess: sess, argv: logArgv(plan.Argv), started: m.now(), req: req})
 	m.publish(model.EvSessionStarted, id, sess)
 	m.changed()
 
@@ -184,6 +188,12 @@ func (m *Manager) OpenACP(ctx context.Context, req core.OpenRequest) (model.Sess
 			if plan.Cleanup != nil {
 				plan.Cleanup()
 			}
+			return
+		}
+		// session/load needs the loadSession capability (and a still-known
+		// id): otherwise the agent started a new conversation.
+		if req.Resume != "" && host.AgentRef() != req.Resume {
+			m.notify(id, "這個 Agent 無法接回上次的對話,已開新對話")
 		}
 	}()
 	return sess, nil

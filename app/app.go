@@ -9,11 +9,14 @@ package app
 import (
 	"bufio"
 	"context"
+	"crypto/sha1"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"os"
+	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -33,7 +36,12 @@ func RunWith(d Deps) error {
 	if err := os.MkdirAll(paths.Home(), 0o755); err != nil {
 		return fmt.Errorf("create state dir: %w", err)
 	}
-	mygo.App.SetName("cc-engine")
+	name := "cc-engine"
+	if h := os.Getenv("CCE_HOME"); h != "" { // a CCE_HOME run (tests, live checks) is its own instance
+		sum := sha1.Sum([]byte(strings.ToLower(h)))
+		name += "-" + hex.EncodeToString(sum[:4])
+	}
+	mygo.App.SetName(name)
 	if err := fonts.Register(ui.RegisterFont); err != nil {
 		log.Printf("cc-engine: fonts: %v", err)
 	}

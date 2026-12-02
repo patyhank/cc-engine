@@ -57,6 +57,12 @@ type entry struct {
 
 	titlePri  int    // priority of the source of sess.Title, see setTitle
 	liveModel string // model the agent reported running (statusLine), "" = unknown
+
+	req     core.OpenRequest // what the session was opened with (restore, resume fallback)
+	resumed bool             // opened with Resume: a quick failure falls back to a fresh start
+	dormant bool             // restored tab whose agent is not started yet (see Wake)
+	waking  bool
+	notice  string // shown once the dormant tab has started
 }
 
 // Manager implements core.Sessions: it owns the session list, the PTYs, the
@@ -77,6 +83,11 @@ type Manager struct {
 	// state changed, so the UI can redraw.
 	onChange func()
 	now      func() time.Time
+
+	store    *sessionStore // sessions.json, nil until EnablePersist
+	frozen   bool          // set on shutdown: closing tabs must not rewrite sessions.json
+	active   model.ID      // active tab, for sessions.json
+	onNotice func(string)  // surfaces a notice to the user (toast)
 }
 
 var _ core.Sessions = (*Manager)(nil)
@@ -93,6 +104,7 @@ func NewManager(deps *Deps, newTerm termFactory) *Manager {
 }
 
 func (m *Manager) changed() {
+	m.persist()
 	if m.onChange != nil {
 		m.onChange()
 	}
@@ -167,8 +179,14 @@ func (m *Manager) relayExe() string {
 
 // Open starts a new session tab.
 func (m *Manager) Open(ctx context.Context, req core.OpenRequest) (model.Session, error) {
+	return m.open(ctx, req, "")
+}
+
+// open starts a session; a non-empty id reuses that tab (restore): the entry
+// already registered under it is replaced in place.
+func (m *Manager) open(ctx context.Context, req core.OpenRequest, id model.ID) (model.Session, error) {
 	if req.Agent.UsesACP() {
-		return m.OpenACP(ctx, req)
+		return m.openACP(ctx, req, id)
 	}
 	if m.deps.Agents == nil {
 		return model.Session{}, errors.New("app: no agents service")
@@ -194,7 +212,9 @@ func (m *Manager) Open(ctx context.Context, req core.OpenRequest) (model.Session
 			}
 		}
 	}
-	id := model.NewID("s")
+	if id == "" {
+		id = model.NewID("s")
+	}
 	lr := core.LaunchRequest{
 		Agent: req.Agent, Model: req.Model, Dir: dir, ExtraDirs: extra, Session: id,
 		Prompt: req.Prompt, Images: req.Images, Resume: req.Resume,
@@ -226,7 +246,7 @@ func (m *Manager) Open(ctx context.Context, req core.OpenRequest) (model.Session
 	sess := model.Session{
 		ID: id, Title: title, Agent: req.Agent, Model: req.Model, Project: req.Project,
 		Folder: req.Folder, Dir: dir, Worktree: req.Worktree, Branch: req.Branch, Task: req.Task,
-		State: model.StateIdle, Created: m.now(),
+		State: model.StateIdle, Created: m.now(), AgentRef: req.Resume,
 	}
 	if sess.Folder == "" {
 		sess.Folder = dir
@@ -249,10 +269,7 @@ func (m *Manager) Open(ctx context.Context, req core.OpenRequest) (model.Session
 		}
 		return model.Session{}, err
 	}
-	m.mu.Lock()
-	m.entries[id] = &entry{sess: sess, term: term, cleanup: plan.Cleanup, argv: logArgv(plan.Argv), started: m.now(), titlePri: titlePri}
-	m.order = append(m.order, id)
-	m.mu.Unlock()
+	m.install(id, &entry{sess: sess, term: term, cleanup: plan.Cleanup, argv: logArgv(plan.Argv), started: m.now(), titlePri: titlePri, req: req, resumed: req.Resume != ""})
 	m.publish(model.EvSessionStarted, id, sess)
 	m.changed()
 	return sess, nil
@@ -278,6 +295,9 @@ func logArgv(argv []string) string {
 }
 
 func (m *Manager) exited(id model.ID, code int) {
+	if m.resumeFailed(id, code) {
+		return
+	}
 	if code != 0 {
 		m.recordCrash(id, code)
 	}
@@ -326,6 +346,7 @@ func (m *Manager) Close(id model.ID) {
 
 // CloseAll closes every session (app quit).
 func (m *Manager) CloseAll() {
+	m.freeze() // the tabs stay in sessions.json: they come back on the next launch
 	for _, s := range m.List() {
 		m.Close(s.ID)
 	}
