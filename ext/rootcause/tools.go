@@ -193,7 +193,11 @@ func (e *Ext) tools() []extapi.MCPTool {
 				if a.Limit <= 0 {
 					a.Limit = 5
 				}
-				return e.Search(a.Query, a.Limit), nil
+				hits := e.projectSearch(caller, a.Query, 50)
+				if len(hits) > a.Limit {
+					hits = hits[:a.Limit]
+				}
+				return hits, nil
 			},
 		},
 	}
@@ -249,8 +253,11 @@ func (e *Ext) Analyze(ctx context.Context, caller model.ID, r Report) (*Analysis
 	if a.Surface.Surface {
 		a.Missing = append(a.Missing, "表面修補偵測命中（"+a.Surface.Summary()+"）：請解釋為什麼這不是在掩蓋症狀。")
 	}
-	if kb := e.ensureKB(); kb != nil {
-		hits := kb.Search(reportText(r), 3)
+	if e.ensureKB() != nil {
+		hits := e.projectSearch(caller, reportText(r), 50)
+		if len(hits) > 3 {
+			hits = hits[:3]
+		}
 		prior := 0
 		for _, h := range hits {
 			if h.Matched < 2 {

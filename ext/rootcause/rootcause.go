@@ -307,8 +307,23 @@ func (e *Ext) onStop(ctx context.Context, h extapi.Host, ev model.HookEvent, ses
 	}
 	// Recurrence against the knowledge base.
 	if debugging && e.kb != nil {
-		if hits := e.filterHits(scopeFilter{Project: e.projectOf("", session, nil)}, e.kb.Search(prompt+" "+ev.Message, 5)); len(hits) > 0 && hits[0].Matched >= 3 && hits[0].Score >= 4 {
-			dd := hits[0].Defect
+		// Only the user's description of the problem is the symptom: the agent's
+		// final message is long and shares common words with almost anything.
+		var hit *Defect
+		// Never compare across projects; with no known project, compare with nothing.
+		proj := e.projectOf("", session, nil)
+		var hits []Hit
+		if proj != "" {
+			hits = e.filterHits(scopeFilter{Project: proj}, e.kb.Search(prompt, 20))
+		}
+		for _, h := range hits {
+			if h.Matched >= 3 && h.Score >= 4 && similarSymptom(prompt, h.Defect) {
+				hit = &h.Defect
+				break
+			}
+		}
+		if hit != nil {
+			dd := *hit
 			defID = dd.ID
 			extra += fmt.Sprintf(" 與缺陷知識庫中的舊案例相似：「%s」（根因：%s）。上次只修了表面嗎？", clip(dd.Symptom, 60), clip(dd.Cause, 60))
 		}
