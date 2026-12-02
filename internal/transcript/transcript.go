@@ -6,7 +6,8 @@
 //	claude    ~/.claude/projects/**/<session>.jsonl
 //	codex     ~/.codex/sessions/**/rollout-*.jsonl   (.zst archives are not supported)
 //	grok      ~/.grok/sessions/<cwd>/<id>/chat_history.jsonl
-//	opencode  storage/message/<session> directory, or an "opencode export" JSON file
+//	opencode  opencode.db (sqlite, read-only; ref "opencode-db://<db>#<session id>"),
+//	          storage/message/<session> directory, or an "opencode export" JSON file
 //	agy       best-effort generic JSONL (role/text); its native store is not parseable
 //
 // JSONL sources are tailed incrementally: the byte offset of the last fully
@@ -19,7 +20,9 @@ package transcript
 
 import (
 	"bufio"
+	"context"
 	"crypto/sha1"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -52,6 +55,17 @@ type tail struct {
 	parser lineParser
 	// snapshot sources: key -> fingerprint of what was last emitted
 	seen map[string]string
+	// opencode sqlite: max part time_updated seen (ms)
+	cursor int64
+	db     *sql.DB
+	sid    string
+}
+
+func (t *tail) closeDB() {
+	if t.db != nil {
+		_ = t.db.Close()
+		t.db = nil
+	}
 }
 
 type tailKey struct {
@@ -68,6 +82,8 @@ type Store struct {
 	now   core.Clock
 	rings map[model.ID][]model.OutputItem
 	tails map[tailKey]*tail
+	// live watchers by (session, path); see Watch
+	watches map[tailKey]context.CancelFunc
 }
 
 var _ core.Output = (*Store)(nil)
@@ -92,7 +108,7 @@ func New(bus core.Bus, opts ...Option) *Store {
 	s := &Store{
 		bus: bus, cap: DefaultCap, now: time.Now,
 		rings: map[model.ID][]model.OutputItem{},
-		tails: map[tailKey]*tail{},
+		tails: map[tailKey]*tail{}, watches: map[tailKey]context.CancelFunc{},
 	}
 	for _, o := range opts {
 		o(s)
@@ -129,9 +145,16 @@ func (s *Store) Forget(session model.ID) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.rings, session)
-	for k := range s.tails {
+	for k, t := range s.tails {
 		if k.session == session {
+			t.closeDB()
 			delete(s.tails, k)
+		}
+	}
+	for k, cancel := range s.watches {
+		if k.session == session {
+			cancel()
+			delete(s.watches, k)
 		}
 	}
 }
@@ -158,9 +181,12 @@ func (s *Store) Ingest(session model.ID, agent model.AgentID, path string) error
 	}
 	s.mu.Unlock()
 
-	if kind == srcLines {
+	switch kind {
+	case srcLines:
 		items, err = s.readLines(t, agent, path)
-	} else {
+	case srcOpenCodeDB:
+		items, err = s.readOpenCodeSQL(t, path)
+	default:
 		items, err = s.readSnapshot(t, agent, path)
 	}
 	s.mu.Lock()
@@ -182,6 +208,7 @@ type srcKind int
 const (
 	srcLines srcKind = iota
 	srcSnapshot
+	srcOpenCodeDB
 )
 
 func sourceKind(agent model.AgentID, path string) (srcKind, error) {
@@ -193,6 +220,9 @@ func sourceKind(agent model.AgentID, path string) (srcKind, error) {
 	case model.AgentClaude, model.AgentCodex, model.AgentGrok:
 		return srcLines, nil
 	case model.AgentOpenCode:
+		if isOpenCodeDBRef(path) {
+			return srcOpenCodeDB, nil
+		}
 		if strings.HasSuffix(low, ".jsonl") {
 			return srcLines, nil
 		}
@@ -279,6 +309,34 @@ func (s *Store) readSnapshot(t *tail, agent model.AgentID, path string) ([]model
 	if err != nil {
 		return nil, err
 	}
+	return s.dedupe(t, ks), nil
+}
+
+// readOpenCodeSQL reads parts of an opencode session changed since the last call.
+func (s *Store) readOpenCodeSQL(t *tail, ref string) ([]model.OutputItem, error) {
+	s.mu.Lock()
+	since, db, sid := t.cursor, t.db, t.sid
+	s.mu.Unlock()
+	if db == nil {
+		var err error
+		if db, sid, err = openOpenCodeDB(ref); err != nil {
+			return nil, err
+		}
+		s.mu.Lock()
+		t.db, t.sid = db, sid
+		s.mu.Unlock()
+	}
+	ks, cursor, err := readOpenCodeDB(db, sid, since, s.now)
+	s.mu.Lock()
+	if cursor > t.cursor {
+		t.cursor = cursor
+	}
+	s.mu.Unlock()
+	return s.dedupe(t, ks), err
+}
+
+// dedupe drops snapshot items whose content did not change since last emitted.
+func (s *Store) dedupe(t *tail, ks []keyed) []model.OutputItem {
 	var out []model.OutputItem
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -294,7 +352,7 @@ func (s *Store) readSnapshot(t *tail, agent model.AgentID, path string) ([]model
 		k.item.ID = stableID(k.key)
 		out = append(out, k.item)
 	}
-	return out, nil
+	return out
 }
 
 func stableID(key string) model.ID {
