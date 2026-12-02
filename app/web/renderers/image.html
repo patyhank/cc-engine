@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>image</title>
+<link rel="stylesheet" href="../common.css">
+<link rel="stylesheet" href="renderer.css">
+</head><body>
+<div id="out" class="pad"></div>
+<script>window.CCE_BASE="../";</script>
+<script src="../md.js"></script>
+<script src="renderer.js"></script>
+<script>
+(function () {
+  var out = document.getElementById("out"), wrap, img, pins = [], selPin, fit = true;
+  function mark(comments) {
+    pins.forEach(function (p) { p.remove(); }); pins = [];
+    (comments || []).forEach(function (c) {
+      var m = /^xy:([\d.]+),([\d.]+)$/.exec(c.anchor || ""); if (!m || !wrap) return;
+      var p = document.createElement("span"); p.className = "pin"; p.textContent = c.n;
+      p.style.left = (m[1] * 100) + "%"; p.style.top = (m[2] * 100) + "%"; p.title = "留言 #" + c.n;
+      wrap.appendChild(p); pins.push(p);
+    });
+  }
+  CCER.on("render", function (m) {
+    out.textContent = "";
+    wrap = document.createElement("div"); wrap.className = "pins";
+    img = document.createElement("img"); img.alt = m.title || ""; img.src = m.image || "";
+    img.style.cursor = "crosshair";
+    wrap.appendChild(img); out.appendChild(wrap);
+    img.addEventListener("click", function (e) {
+      var r = img.getBoundingClientRect();
+      var x = ((e.clientX - r.left) / r.width), y = ((e.clientY - r.top) / r.height);
+      if (selPin) selPin.remove();
+      selPin = document.createElement("span"); selPin.className = "pin sel"; selPin.textContent = "+";
+      selPin.style.left = (x * 100) + "%"; selPin.style.top = (y * 100) + "%"; wrap.appendChild(selPin);
+      CCER.post({ cce: "anchor", anchor: "xy:" + x.toFixed(3) + "," + y.toFixed(3), label: "圖片 " + Math.round(x * 100) + "%, " + Math.round(y * 100) + "%" });
+    });
+    mark(m.comments);
+  });
+  CCER.on("mark", function (m) { mark(m.comments); });
+  CCER.on("focus", function (m) {
+    var g = /^xy:([\d.]+),([\d.]+)$/.exec(m.anchor || ""); if (!g || !wrap) return;
+    pins.forEach(function (p) { if (p.style.left === (g[1] * 100) + "%" && p.style.top === (g[2] * 100) + "%") { p.scrollIntoView({ block: "center" }); p.classList.add("flash"); } });
+  });
+})();
+</script>
+</body></html>

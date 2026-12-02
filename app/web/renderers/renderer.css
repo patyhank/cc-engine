@@ -1,0 +1,17 @@
+html,body{background:var(--pane);overflow:auto}
+body{display:block}
+.pad{padding:12px 14px}
+[data-line]{border-radius:3px}
+body.pick [data-line]:hover{outline:1px dashed var(--accent);outline-offset:2px;cursor:pointer}
+[data-line].sel{outline:2px solid var(--accent);outline-offset:2px}
+[data-line].cmt{background:rgba(242,198,97,.10);box-shadow:inset 3px 0 0 var(--warn)}
+.flash{animation:fl 1.2s}
+@keyframes fl{0%{background:rgba(96,205,255,.35)}100%{background:transparent}}
+.rbar{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:8px;height:28px;padding:0 10px;background:var(--chrome);border-bottom:1px solid var(--line)}
+.pins{position:relative;display:inline-block;max-width:100%}
+.pins img{display:block;max-width:100%}
+.pin{position:absolute;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:var(--warn);color:#0C0C0C;font:600 11px/20px var(--font);text-align:center;border:1px solid #0C0C0C}
+.pin.sel{background:var(--accent)}
+.progress{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin:6px 0 10px}
+.progress>i{display:block;height:100%;background:var(--ok)}
+.frame{width:100%;border:0;background:#fff;display:block}
