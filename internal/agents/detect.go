@@ -161,7 +161,7 @@ func parseAgyLogin(res Result) string {
 
 // ---------------------------------------------------------------- models
 
-func (s *Service) fetchModels(ctx context.Context, sp agentSpec) []string {
+func (s *Service) fetchModelInfos(ctx context.Context, sp agentSpec) []ModelInfo {
 	if s.detectAgent(ctx, sp.id).Path == "" {
 		return nil
 	}
@@ -171,7 +171,7 @@ func (s *Service) fetchModels(ctx context.Context, sp agentSpec) []string {
 		args = []string{"debug", "models"}
 	case model.AgentOpenCode, model.AgentGrok, model.AgentAgy:
 		args = []string{"models"}
-	default: // claude has no list command; aliases are curated
+	default:
 		return nil
 	}
 	res, err := s.probe(ctx, sp.id, args...)
@@ -180,54 +180,66 @@ func (s *Service) fetchModels(ctx context.Context, sp agentSpec) []string {
 	}
 	switch sp.id {
 	case model.AgentCodex:
-		return parseCodexModels(res.Stdout)
+		return parseCodexModelInfos(res.Stdout)
 	case model.AgentOpenCode:
-		return parseLineModels(res.Stdout)
+		return parseLineModelInfos(res.Stdout)
 	case model.AgentGrok:
-		return parseGrokModels(res.Stdout)
+		return parseGrokModelInfos(res.Stdout)
 	default:
-		return parseAgyModels(res.Stdout)
+		return parseAgyModelInfos(res.Stdout)
 	}
 }
 
-// parseCodexModels reads "codex debug models" ({"models":[{"slug","visibility"}]}), skipping hidden ones.
-func parseCodexModels(out string) []string {
+func parseCodexModels(out string) []string { return idsOf(parseCodexModelInfos(out)) }
+func parseLineModels(out string) []string  { return idsOf(parseLineModelInfos(out)) }
+func parseGrokModels(out string) []string  { return idsOf(parseGrokModelInfos(out)) }
+func parseAgyModels(out string) []string   { return idsOf(parseAgyModelInfos(out)) }
+
+// parseCodexModelInfos reads "codex debug models" ({"models":[{"slug","display_name","visibility"}]}), skipping hidden ones.
+func parseCodexModelInfos(out string) []ModelInfo {
 	var cat struct {
 		Models []struct {
 			Slug       string `json:"slug"`
+			Display    string `json:"display_name"`
 			Visibility string `json:"visibility"`
 		} `json:"models"`
 	}
 	if json.Unmarshal([]byte(strings.TrimSpace(out)), &cat) != nil {
 		return nil
 	}
-	var r []string
+	var r []ModelInfo
 	for _, m := range cat.Models {
 		if m.Slug != "" && m.Visibility != "hide" {
-			r = append(r, m.Slug)
+			label := m.Display
+			if label == "" {
+				label = m.Slug
+			}
+			r = append(r, ModelInfo{ID: m.Slug, Label: label, Detail: m.Slug})
 		}
 	}
 	return r
 }
 
-// parseLineModels reads "opencode models": one provider/model per line.
-func parseLineModels(out string) []string {
-	var r []string
+// parseLineModelInfos reads "opencode models": one provider/model per line.
+func parseLineModelInfos(out string) []ModelInfo {
+	var r []ModelInfo
 	for _, l := range strings.Split(out, "\n") {
 		l = strings.TrimSpace(l)
 		if l != "" && !strings.ContainsAny(l, " \t") && strings.Contains(l, "/") {
-			r = append(r, l)
+			prov, name, _ := strings.Cut(l, "/")
+			r = append(r, ModelInfo{ID: l, Label: name + " · " + prov, Detail: l})
 		}
 	}
 	return r
 }
 
-// parseGrokModels reads the "Available models:" block of "grok models":
+// parseGrokModelInfos reads the "Available models:" block of "grok models"
+// (the entry marked "(default)" is flagged):
 //
 //   - grok-4.7
 //   - grok-4.6 (default)
-func parseGrokModels(out string) []string {
-	var r []string
+func parseGrokModelInfos(out string) []ModelInfo {
+	var r []ModelInfo
 	in := false
 	for _, l := range strings.Split(out, "\n") {
 		t := strings.TrimSpace(l)
@@ -240,22 +252,26 @@ func parseGrokModels(out string) []string {
 		}
 		f := strings.Fields(strings.TrimLeft(t, "-* "))
 		if len(f) > 0 {
-			r = append(r, f[0])
+			r = append(r, ModelInfo{ID: f[0], Label: f[0], Default: strings.Contains(t, "(default)")})
 		}
 	}
 	return r
 }
 
-// parseAgyModels reads "agy models": "<id>\t<display name>" lines after a banner.
-func parseAgyModels(out string) []string {
-	var r []string
+// parseAgyModelInfos reads "agy models": "<id>\t<display name>" lines after a banner.
+func parseAgyModelInfos(out string) []ModelInfo {
+	var r []ModelInfo
 	for _, l := range strings.Split(out, "\n") {
 		if !strings.Contains(l, "\t") {
 			continue
 		}
-		id, _, _ := strings.Cut(l, "\t")
+		id, name, _ := strings.Cut(l, "\t")
 		if id = strings.TrimSpace(id); id != "" {
-			r = append(r, id)
+			name = strings.TrimSpace(name)
+			if name == "" {
+				name = id
+			}
+			r = append(r, ModelInfo{ID: id, Label: name, Detail: id})
 		}
 	}
 	return r

@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo"
+	"github.com/patyhank/cc-engine/internal/agents"
 	"github.com/patyhank/cc-engine/internal/core"
 	"github.com/patyhank/cc-engine/internal/exthost"
 	"github.com/patyhank/cc-engine/internal/paths"
@@ -239,6 +240,27 @@ func (b *Bindings) build() {
 	t["agents.list"] = func(ctx context.Context, _ json.RawMessage) (any, error) {
 		l, err := s.Agents.List(ctx)
 		return nonNil(l), err
+	}
+	// agents.models {agent, dir?} -> [{id,label,detail,default}]: labelled models
+	// with exact ids (falls back to bare ids when the agents service has no rich list).
+	t["agents.models"] = func(ctx context.Context, raw json.RawMessage) (any, error) {
+		a, err := decode[struct {
+			Agent model.AgentID `json:"agent"`
+			Dir   string        `json:"dir"`
+		}](raw)
+		if err != nil {
+			return nil, err
+		}
+		if ml, ok := s.Agents.(modelLister); ok {
+			l, err := ml.ModelList(ctx, a.Agent, a.Dir)
+			return nonNil(l), err
+		}
+		ids, err := s.Agents.Models(ctx, a.Agent)
+		out := []agents.ModelInfo{}
+		for _, id := range ids {
+			out = append(out, agents.ModelInfo{ID: id, Label: id})
+		}
+		return out, err
 	}
 	t["attachments.save"] = func(_ context.Context, raw json.RawMessage) (any, error) {
 		a, err := decode[struct {

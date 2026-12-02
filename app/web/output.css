@@ -4,6 +4,10 @@
 .empty{color:var(--dim);text-align:center;padding:40px 0}
 .jump{position:fixed;right:18px;bottom:12px;background:var(--flyout);border-color:var(--accent);color:var(--accent);z-index:5}
 
+.council-fab{position:fixed;z-index:20;display:inline-flex;align-items:center;gap:5px;padding:3px 9px 3px 7px;background:var(--flyout);border:1px solid var(--line2);border-radius:var(--r);color:var(--text);font:inherit;font-size:12px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.45)}
+.council-fab:hover{border-color:var(--accent);color:var(--accent)}
+.council-fab .ico{width:14px;height:14px}
+.council-fab.hidden{display:none}
 .msg{margin:8px auto}
 .msg .who{font-size:11px;color:var(--dim);margin-bottom:2px}
 .msg.user{display:flex;flex-direction:column;align-items:flex-end}

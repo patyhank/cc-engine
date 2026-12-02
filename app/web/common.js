@@ -198,13 +198,20 @@
    * chooser button. Each action remembers its own last choice (opts.key). */
   cce.targetPicker = function (opts) {
     var target = opts.initial || cce.store.get("target." + opts.key, null) || { agent: "claude", model: "" };
-    var agents = [], sessions = [];
+    var agents = [], sessions = [], mlist = {};
+    function modelsOf(a) { return mlist[a.id] || (a.models || []).map(function (m) { return { id: m, label: m }; }); }
+    function modelLabel(agent, id) {
+      var l = mlist[agent] || [], hit = l.filter(function (m) { return m.id === id; })[0];
+      if (hit) return hit.label;
+      if (!id) { var d = l.filter(function (m) { return m["default"]; })[0]; return d ? "預設（" + d.label + "）" : "預設"; }
+      return id;
+    }
     function label() {
       if (target.session) {
         var s = sessions.filter(function (x) { return x.id === target.session; })[0];
         return "分頁 · " + (s ? s.title : target.session);
       }
-      return cce.agentName(target.agent, agents) + (target.model ? " · " + target.model : "");
+      return cce.agentName(target.agent, agents) + " · " + modelLabel(target.agent, target.model || "");
     }
     var main = opts.onMain ? cce.h("button", { class: "btn" + (opts.primary ? " primary" : ""), type: "button", onclick: function () { opts.onMain(target); } }) : null;
     var caret = cce.h("button", { class: "btn" + (opts.primary ? " primary" : ""), type: "button", "aria-haspopup": "menu", title: "選擇送出對象 (Alt+↓)", onclick: openIt });
@@ -224,9 +231,10 @@
       agents.forEach(function (a) {
         if (!a.installed) return;
         items.push({ header: a.name + (a.version ? " " + a.version : "") + (a.loggedIn === "no" ? " · 未登入" : a.loggedIn === "expiring" ? " · 登入即將過期" : "") });
-        var models = [""].concat(a.models || []);
-        models.forEach(function (mo) {
-          items.push({ label: mo || "預設模型", cur: !target.session && target.agent === a.id && (target.model || "") === mo,
+        var ml = modelsOf(a), dm = ml.filter(function (m) { return m["default"]; })[0];
+        [{ id: "", label: dm ? "預設（" + dm.label + "）" : "預設模型", detail: dm ? dm.detail : "" }].concat(ml).forEach(function (m) {
+          var mo = m.id;
+          items.push({ label: m.label, sub: m.detail && m.detail !== m.label ? m.detail : "", cur: !target.session && target.agent === a.id && (target.model || "") === mo,
             onSelect: function () { set({ agent: a.id, model: mo }); } });
         });
       });
@@ -242,7 +250,12 @@
     }
     var keyEl = wrap;
     keyEl.addEventListener("keydown", function (e) { if (e.altKey && e.key === "ArrowDown") { e.preventDefault(); openIt(); } });
-    cce.agents().then(function (a) { agents = a; return opts.sessions ? cce.call("sessions.list").catch(function () { return []; }) : []; })
+    cce.agents().then(function (a) {
+      agents = a;
+      return Promise.all(a.filter(function (x) { return x.installed; }).map(function (x) {
+        return cce.call("agents.models", { agent: x.id }).then(function (l) { mlist[x.id] = l || []; }).catch(function () {});
+      }));
+    }).then(function () { paint(); return opts.sessions ? cce.call("sessions.list").catch(function () { return []; }) : []; })
       .then(function (s) {
         sessions = (s || []).filter(function (x) { return !opts.project || !x.project || x.project === opts.project; });
         paint();

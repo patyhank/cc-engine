@@ -2,7 +2,7 @@
 --ui:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;--mono:var(--font-mono, "Cascadia Mono", Consolas, monospace)}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--pane);color:var(--text);font:12px/1.45 var(--ui)}
-body{padding:8px;min-width:280px}
+body{padding:12px 14px;min-width:280px}
 h1,h2,h3{margin:0;font-weight:600}
 h2{font-size:11px;color:var(--muted);text-transform:none;letter-spacing:.02em;margin:12px 0 6px;display:flex;align-items:center;gap:6px}
 h2 .n{color:var(--dim);font-weight:400}
@@ -12,13 +12,24 @@ select,input,textarea,button{font:inherit;color:var(--text);background:var(--sur
 button{cursor:pointer}button:hover{background:var(--flyout)}
 button.primary{background:var(--accent);color:#0C0C0C;border-color:var(--accent)}
 textarea{width:100%;min-height:54px;resize:vertical}
+.nform{display:flex;flex-direction:column;gap:12px;padding:12px 14px 14px}
+.nform .fld{display:flex;flex-direction:column;gap:5px;min-width:0}
+.nform .lbl{font-size:12px;font-weight:600;color:var(--text)}
+.nform .lbl i{font-style:normal;font-weight:400;color:var(--dim);margin-left:6px;font-size:11px}
+.nform textarea{padding:7px 9px;line-height:1.5;min-height:0}
+.nform textarea:focus{outline:none;border-color:var(--accent)}
+.nform .actions{display:flex;justify-content:flex-end}
+.nform .actions button{padding:5px 18px;font-weight:600}
+.nform .actions button:disabled{opacity:.5;cursor:default}
+details .body .nform{padding:10px 0 4px}
+#app>.nform{background:var(--chrome);border:1px solid var(--line);border-radius:4px}
 .pill{display:inline-block;border:1px solid var(--line2);border-radius:3px;padding:0 6px;font-size:11px;line-height:17px;color:var(--muted);white-space:nowrap}
 .pill.ok{color:var(--ok);border-color:#2f5a2a}.pill.warn{color:var(--warn);border-color:#6b5a2a}.pill.err{color:var(--err);border-color:#6b2f37}.pill.acc{color:var(--accent);border-color:#2a5870}
 .mono{font-family:var(--mono);font-size:11px}
 .muted{color:var(--muted)}.dim{color:var(--dim)}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:6px 8px}
 .grid{display:grid;gap:6px}
-.seats{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
+.seats{grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr))}
 .seat .nm{font-weight:600}.seat .why{color:var(--muted);margin-top:3px}
 .seat.breaker{border-color:var(--warn);box-shadow:0 0 0 1px #6b5a2a inset}
 .seat.retired{opacity:.55}

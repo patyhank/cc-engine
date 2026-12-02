@@ -401,7 +401,7 @@ func TestListAndCache(t *testing.T) {
 	}
 	t.Setenv("CCE_HOME", t.TempDir())
 	now := time.Now()
-	s := New(Options{
+	s := New(Options{UserHome: t.TempDir(),
 		Run: run, Now: func() time.Time { return now },
 		LookPath: func(f string) (string, error) {
 			if f == "grok" || f == "agy" {

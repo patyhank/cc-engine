@@ -33,7 +33,7 @@ function artifactState() {
 }
 
 const Council = {
-  state: null, list: [], id: "", onChange: null, standalone: false,
+  state: null, list: [], id: "", onChange: null, onPrefill: null, standalone: false,
   view: (/\/panel\/([^/]+)\//.exec(location.pathname) || [])[1] || "",
   async call(method, params) {
     if (window.mygo && window.mygo.call) return window.mygo.call("cce.Call", "ext.call", { ext: "ext.council", view: this.view, method, args: params || {} });
@@ -48,6 +48,7 @@ const Council = {
     const handle = (m) => {
       if (!m || typeof m !== "object") return;
       if (m.type === "list") { this.list = m.councils || []; if (!this.id && this.list[0]) this.pick(this.list[0].id); else onChange(); }
+      else if (m.type === "prefill" && m.prefill) { if (this.onPrefill) this.onPrefill(m.prefill); }
       else if (m.type === "snapshot" && m.state && (!this.id || this.id === m.state.id)) { this.id = m.state.id; this.state = m.state; onChange(); }
     };
     if (window.mygo && window.mygo.on) window.mygo.on("cce.ext", (p) => { if (p && p.ext === "ext.council") handle(p.msg); });
@@ -55,6 +56,7 @@ const Council = {
     try { this.list = (await this.call("list")) || []; } catch (e) { this.list = []; }
     if (!this.id && this.list[0]) this.id = this.list[0].id;
     if (this.id) await this.pick(this.id); else onChange();
+    try { const pf = await this.call("takePrefill"); if (pf && this.onPrefill) this.onPrefill(pf); } catch (e) { /* none pending */ }
   },
   async pick(id) {
     this.id = id;
@@ -82,5 +84,5 @@ const Mock = (function () {
     rounds: [mk(1, 4, 2, 0, 2, 1, "核心操作與規則"), mk(2, 4, 3, 0, 3, 0, "系統與邊界情況"), { ...mk(3, 0, 0, 0, 0, 0, "體驗與表現"), phase: "vote", majors: 0, minors: 0, votes: [], final: "" }],
     relations: [{ from: "rules-lawyer", to: "veteran-player", kind: "issue", count: 2 }, { from: "art-director", to: "rules-lawyer", kind: "issue", count: 1 }, { from: "veteran-player", to: "chair", kind: "reject", count: 2 }],
     usage: { inputTokens: 52000, outputTokens: 17000, calls: 31 }, seatUsage: { chair: { inputTokens: 20000, outputTokens: 8000, calls: 9 }, "veteran-player": { inputTokens: 12000, outputTokens: 3000, calls: 6 } }, budget: 400000, final: "" };
-  return { call: async (m) => (m === "list" ? [{ id: st.id, title: st.title, status: st.status }] : m === "get" ? st : { ok: true }) };
+  return { call: async (m) => (m === "list" ? [{ id: st.id, title: st.title, status: st.status }] : m === "get" ? st : m === "takePrefill" ? null : { ok: true }) };
 })();
