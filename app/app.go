@@ -58,6 +58,7 @@ func RunWith(d Deps) error {
 	b := NewBindings(svc)
 	b.FocusSession = func(id model.ID) { g.post(func() { g.activate(id); g.focusWindow() }) }
 	b.OpenArtifact = func(id model.ID) { g.post(func() { g.openArtifact(id) }) }
+	b.CardsSize = func(id model.ID, w, h int) { g.post(func() { g.setCardsSize(id, w, h) }) }
 	b.Zoom = func(dir int) { g.post(func() { g.adjustScale(scaleUI, dir) }) }
 	mygo.BindAs("cce", b)
 	mygo.SetFrontend(newFrontend(svc.Extensions))

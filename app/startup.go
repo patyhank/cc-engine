@@ -18,6 +18,9 @@ type uiState struct {
 	UIScale      int           `json:"uiScale,omitempty"`   // percent, 80-200 (0 = 100)
 	TermScale    int           `json:"termScale,omitempty"` // terminal font
 	OutScale     int           `json:"outScale,omitempty"`  // output pane text
+	// ShowTranscript shows the structured transcript pane above a native terminal (default off:
+	// the terminal fills the whole center area).
+	ShowTranscript bool `json:"showTranscript,omitempty"`
 }
 
 func uiStatePath() string { return filepath.Join(paths.Home(), "ui.json") }

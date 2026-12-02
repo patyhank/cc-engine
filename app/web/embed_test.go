@@ -12,7 +12,7 @@ var ref = regexp.MustCompile(`(?:src|href)="([^"#?:]+\.(?:js|css|html))"`)
 // Every local script/stylesheet a page references must be embedded, and the
 // page set required by the frontend contract must exist.
 func TestEmbeddedPages(t *testing.T) {
-	pages := []string{"output.html", "panel.html", "renderers/markdown.html", "renderers/html.html",
+	pages := []string{"output.html", "cards.html", "panel.html", "renderers/markdown.html", "renderers/html.html",
 		"renderers/mermaid.html", "renderers/image.html", "renderers/plan.html", "mock.js"}
 	for _, p := range pages {
 		if _, err := fs.Stat(FS, p); err != nil {

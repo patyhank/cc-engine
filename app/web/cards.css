@@ -1,0 +1,17 @@
+/* Floating cards docked over the terminal (cards.html). The stack has a fixed
+ * CSS width so its height can be measured and reported to the host, which sizes
+ * the WebView to the content; the viewport only clips. */
+html,body{background:var(--chrome);overflow:hidden;height:auto}
+body{display:block}
+.stack{width:400px;display:flex;flex-direction:column;gap:6px;padding:6px;background:var(--chrome);border:1px solid var(--line2);border-radius:var(--r)}
+.stack .hcard{margin:0;max-height:70vh;overflow:auto}
+.cwrap{position:relative}
+.cwrap .cx{position:absolute;top:4px;right:4px;z-index:2;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:var(--r);background:transparent;color:var(--dim);cursor:pointer}
+.cwrap .cx:hover{background:var(--flyout);color:var(--text)}
+.cwrap .cx .ico{width:14px;height:14px}
+.cwrap .hcard .hh{padding-right:22px}
+.banner{display:flex;gap:8px;align-items:flex-start;padding:6px 28px 6px 10px;background:var(--chrome);border:1px solid var(--line2);border-left:3px solid var(--warn);border-radius:var(--r)}
+.banner .src{color:var(--warn);font-size:11px;flex:none;padding-top:2px}
+.banner .md{min-width:0;overflow-wrap:anywhere}
+.banner.err{border-left-color:var(--err)}
+.banner.err .src{color:var(--err)}

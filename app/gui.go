@@ -82,6 +82,8 @@ type gui struct {
 	activeSession model.ID
 
 	outViews      map[model.ID]*mygo.WebView
+	cardViews     map[model.ID]*mygo.WebView // floating cards over native terminals
+	cardSize      map[model.ID][2]int        // their content size in CSS px (w, h); h 0 = empty
 	splitPct      map[model.ID]*float32
 	maxTerm       map[model.ID]bool
 	panel         *mygo.WebView
@@ -115,7 +117,7 @@ type gui struct {
 
 func newGUI(svc *Services) *gui {
 	g := &gui{
-		svc: svc, outViews: map[model.ID]*mygo.WebView{}, splitPct: map[model.ID]*float32{},
+		svc: svc, outViews: map[model.ID]*mygo.WebView{}, cardViews: map[model.ID]*mygo.WebView{}, cardSize: map[model.ID][2]int{}, splitPct: map[model.ID]*float32{},
 		maxTerm: map[model.ID]bool{}, panelW: 380, panelOpen: true, models: map[string][]agents.ModelInfo{},
 		st: loadUIState(), typed: map[model.ID]bool{},
 	}
@@ -196,6 +198,11 @@ return JSON.stringify(r)})()`
 			for id, v := range g.outViews {
 				if v != nil {
 					m["output:"+string(id)] = v
+				}
+			}
+			for id, v := range g.cardViews {
+				if v != nil {
+					m["cards:"+string(id)] = v
 				}
 			}
 			if g.panel != nil {
@@ -400,6 +407,11 @@ func (g *gui) closeTab(id model.ID) {
 		v.Destroy()
 		delete(g.outViews, id)
 	}
+	if v := g.cardViews[id]; v != nil {
+		v.Destroy()
+	}
+	delete(g.cardViews, id)
+	delete(g.cardSize, id)
 	delete(g.splitPct, id)
 	delete(g.maxTerm, id)
 	if g.activeSession == id {
@@ -408,6 +420,13 @@ func (g *gui) closeTab(id model.ID) {
 		}
 		g.activeSession = next
 	}
+	g.invalidate()
+}
+
+// toggleTranscript shows or hides the structured transcript pane above native terminals.
+func (g *gui) toggleTranscript() {
+	g.st.ShowTranscript = !g.st.ShowTranscript
+	g.st.save()
 	g.invalidate()
 }
 
@@ -434,6 +453,8 @@ func (g *gui) hotkey(mods ui.Modifiers, key ui.Key) bool {
 		g.pal.Open = true
 	case mods == ui.Ctrl|ui.Shift && key == ui.KeyUp:
 		g.toggleMaxTerm()
+	case mods == ui.Ctrl|ui.Shift && key == ui.KeyO:
+		g.toggleTranscript()
 	case mods == ui.Ctrl|ui.Shift && key == ui.KeyT:
 		g.launch(tabSpec{})
 	case mods == ui.Ctrl && key == ui.KeyTab:
@@ -641,6 +662,7 @@ func (g *gui) paletteItems() []command.Item {
 		{ID: "folder.open", Title: "開啟資料夾…", Detail: "加入既有專案或建立新專案"},
 		{ID: "project.settings", Title: "專案設定…", Detail: "預設 Agent 與模型"},
 		{ID: "terminal.max", Title: "最大化 / 還原終端機", Shortcut: command.Shortcut{Mods: ui.Ctrl | ui.Shift, Key: ui.KeyUp}},
+		{ID: "view.transcript", Title: "結構化檢視 (逐字稿)", Detail: "在終端機上方顯示 / 隱藏整理過的對話", Shortcut: command.Shortcut{Mods: ui.Ctrl | ui.Shift, Key: ui.KeyO}},
 		{ID: "panel.toggle", Title: "顯示 / 隱藏右側面板"},
 		{ID: "panel.artifacts", Title: "右側面板: 成品"},
 		{ID: "panel.tasks", Title: "右側面板: 任務"},
@@ -681,6 +703,8 @@ func (g *gui) runCommand(id string) {
 		g.pickFolder("開啟資料夾", g.openFolder)
 	case id == "terminal.max":
 		g.toggleMaxTerm()
+	case id == "view.transcript":
+		g.toggleTranscript()
 	case id == "panel.toggle":
 		g.panelOpen = !g.panelOpen
 	case id == "panel.artifacts":
@@ -753,6 +777,31 @@ func (g *gui) outputView(id model.ID) *mygo.WebView {
 	g.outViews[id] = v
 	g.zoomView(v, id)
 	return v
+}
+
+// cardsView is the small page of floating cards (handoff proposals, notices,
+// "waiting for you") docked over a native terminal.
+func (g *gui) cardsView(id model.ID) *mygo.WebView {
+	if v, ok := g.cardViews[id]; ok {
+		return v
+	}
+	v, err := g.win.NewWebView(mygo.WebViewOptions{URL: "/cards.html?session=" + string(id), BackgroundColor: "#1C1C1C"})
+	if err != nil {
+		log.Printf("cc-engine: cards view: %v", err)
+		g.cardViews[id] = nil
+		return nil
+	}
+	g.cardViews[id] = v
+	g.zoomView(v, id)
+	return v
+}
+
+// setCardsSize records the cards page's content size (CSS px) and redraws.
+func (g *gui) setCardsSize(id model.ID, w, h int) {
+	if g.cardSize[id] != [2]int{w, h} {
+		g.cardSize[id] = [2]int{w, h}
+		g.invalidate()
+	}
 }
 
 // acpView is the full-tab conversation + composer page of an ACP session.
@@ -946,6 +995,9 @@ func (g *gui) view(c *ui.Context) {
 	}
 	if c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyUp) {
 		g.toggleMaxTerm()
+	}
+	if c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyO) {
+		g.toggleTranscript()
 	}
 	if c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyT) {
 		g.launch(tabSpec{})
@@ -1285,6 +1337,16 @@ func (g *gui) contextBar(c *ui.Context, snap snapshot, s *model.Session) {
 		ui.Select(c.Key("cb-a"), &b.agent, alabels).Width(min(z(140), 140*1.15))
 		ui.Select(c.Key("cb-m"), &b.mdl, mlabels).Width(min(z(150), 150*1.15))
 		ui.Row(c).Grow(1)
+		if !s.Agent.UsesACP() {
+			col := colDim
+			tip := "結構化檢視 (Ctrl+Shift+O)"
+			if g.st.ShowTranscript {
+				col, tip = colAccent, "關閉結構化檢視 (Ctrl+Shift+O)"
+			}
+			if g.iconBtn(c, "cb-tx", "list-tree", tip, col).Clicked() {
+				g.toggleTranscript()
+			}
+		}
 	})
 	switch {
 	case b.project != before.project:
@@ -1377,10 +1439,11 @@ func (g *gui) mainBody(c *ui.Context, snap snapshot, s *model.Session) {
 		ui.Column(c).Fill().Background(colTerm).Children(func() {
 			if term != nil {
 				terminal.View(c, term).Fill().AutoFocus()
+				g.cardsOverlay(c, s.ID)
 			}
 		})
 	}
-	if g.maxTerm[s.ID] || term == nil {
+	if !g.st.ShowTranscript || g.maxTerm[s.ID] || term == nil {
 		ui.Column(c).Fill().Children(termPane)
 		return
 	}
@@ -1400,6 +1463,22 @@ func (g *gui) mainBody(c *ui.Context, snap snapshot, s *model.Session) {
 			}
 		})
 	}, termPane).Fill()
+}
+
+// cardsOverlay docks the floating cards page at the top-right of the terminal,
+// sized to its content (a 1px sliver while empty so the page keeps running).
+func (g *gui) cardsOverlay(c *ui.Context, id model.ID) {
+	v := g.cardsView(id)
+	if v == nil {
+		return
+	}
+	sz := g.cardSize[id]
+	zf := uiZoom * float32(pctOrDefault(g.st.OutScale)) / 100
+	w, h := float32(1), float32(1)
+	if sz[1] > 0 && sz[0] > 0 {
+		w, h = float32(sz[0])*zf, float32(sz[1])*zf
+	}
+	ui.WebView(c.Key("cards-"+string(id)), v).Absolute().Top(z(8)).Right(z(18)).Width(w).Height(h)
 }
 
 func (g *gui) rightPanel(c *ui.Context, snap snapshot) {
