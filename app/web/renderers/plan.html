@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>plan</title>
+<link rel="stylesheet" href="../common.css">
+<link rel="stylesheet" href="renderer.css">
+</head><body>
+<div class="pad"><div id="sum" class="muted"></div><div class="progress"><i id="bar" style="width:0"></i></div><div id="root" class="md"></div></div>
+<script>window.CCE_BASE="../";</script>
+<script src="../md.js"></script>
+<script src="renderer.js"></script>
+<script>
+(function () {
+  var root = document.getElementById("root");
+  CCER.enableLinePick(root);
+  function paint(m) {
+    root.innerHTML = md.render(m.text || "", { lines: true });
+    md.hydrate(root);
+    var boxes = root.querySelectorAll("li.task input"), done = 0;
+    Array.prototype.forEach.call(boxes, function (b) { if (b.checked) done++; });
+    document.getElementById("sum").textContent = boxes.length ? "進度 " + done + " / " + boxes.length + " 步驟完成" : "計畫";
+    document.getElementById("bar").style.width = boxes.length ? Math.round(done * 100 / boxes.length) + "%" : "0";
+    CCER.markLines(root, m.comments);
+  }
+  CCER.on("render", paint);
+  CCER.on("mark", function (m) { CCER.markLines(root, m.comments); });
+})();
+</script>
+</body></html>

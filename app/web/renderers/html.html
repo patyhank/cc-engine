@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>html</title>
+<link rel="stylesheet" href="../common.css">
+<link rel="stylesheet" href="renderer.css">
+</head><body>
+<div class="rbar"><span class="muted" id="hint">點選元素即可留言</span><span class="grow"></span><label class="switch"><input type="checkbox" id="mode" checked><span>留言模式</span></label></div><iframe id="f" class="frame" sandbox="allow-scripts" title="HTML 成品預覽"></iframe>
+<script>window.CCE_BASE="../";</script>
+<script src="../md.js"></script>
+<script src="renderer.js"></script>
+<script>
+(function () {
+  /* The artifact runs inside a sandboxed iframe without allow-same-origin: it cannot touch
+   * the bridge, cookies or this page. It only talks to us through postMessage. */
+  var f = document.getElementById("f"), mode = document.getElementById("mode"), last = null;
+  function fit() { f.style.height = Math.max(120, window.innerHeight - 28) + "px"; }
+  window.addEventListener("resize", fit); fit();
+  var helper = "(" + function () {
+    var on = true, hover = null;
+    var st = document.createElement("style");
+    st.textContent = ".cce-hover{outline:2px dashed #0a84ff!important;outline-offset:1px;cursor:pointer!important}.cce-cmt{outline:2px solid #e0a800!important;outline-offset:1px}.cce-sel{outline:2px solid #0a84ff!important;outline-offset:1px}";
+    document.documentElement.appendChild(st);
+    function path(e) {
+      var p = [];
+      while (e && e.nodeType === 1 && e !== document.documentElement) {
+        var t = e.tagName.toLowerCase(), i = 1, s = e;
+        if (t === "body") { p.unshift("body"); break; }
+        while ((s = s.previousElementSibling)) if (s.tagName === e.tagName) i++;
+        p.unshift(t + ":nth-of-type(" + i + ")");
+        e = e.parentElement;
+      }
+      return p.join(">");
+    }
+    function find(a) { try { return document.querySelector(a.replace(/^el:/, "")); } catch (e) { return null; } }
+    document.addEventListener("mouseover", function (e) {
+      if (!on) return; if (hover) hover.classList.remove("cce-hover"); hover = e.target; hover.classList.add("cce-hover");
+    }, true);
+    document.addEventListener("mouseout", function (e) { if (hover) hover.classList.remove("cce-hover"); }, true);
+    document.addEventListener("click", function (e) {
+      if (!on) return;
+      e.preventDefault(); e.stopPropagation();
+      var t = e.target; if (t.classList) t.classList.remove("cce-hover");
+      Array.prototype.forEach.call(document.querySelectorAll(".cce-sel"), function (x) { x.classList.remove("cce-sel"); });
+      t.classList.add("cce-sel");
+      var txt = (t.textContent || "").replace(/\s+/g, " ").trim();
+      parent.postMessage({ cce: "anchor", anchor: "el:" + path(t), label: t.tagName.toLowerCase() + (txt ? " · " + txt.slice(0, 28) : "") }, "*");
+    }, true);
+    window.addEventListener("message", function (e) {
+      var m = e.data; if (!m || !m.cce) return;
+      if (m.cce === "mode") on = !!m.comment;
+      if (m.cce === "mark") {
+        Array.prototype.forEach.call(document.querySelectorAll(".cce-cmt"), function (x) { x.classList.remove("cce-cmt"); });
+        (m.comments || []).forEach(function (c) { var t = find(c.anchor); if (t) { t.classList.add("cce-cmt"); t.title = "留言 #" + c.n; } });
+      }
+      if (m.cce === "focus") { var t = find(m.anchor); if (t) t.scrollIntoView({ block: "center" }); }
+    });
+    parent.postMessage({ cce: "inner-ready" }, "*");
+  } + ")();";
+  function inline(text, files) {
+    files = files || {};
+    text = text.replace(/<link[^>]*href=["']([^"']+)["'][^>]*>/gi, function (m, n) {
+      return files[n] && files[n].kind === "text" && /stylesheet/i.test(m) ? "<style>" + files[n].v + "</style>" : m;
+    });
+    text = text.replace(/<script([^>]*)src=["']([^"']+)["']([^>]*)>\s*<\/script>/gi, function (m, a, n, b) {
+      return files[n] && files[n].kind === "text" ? "<script" + a + b + ">" + files[n].v.replace(/<\/script/gi, "<\\/script") + "<\/script>" : m;
+    });
+    text = text.replace(/(src|href)=["']([^"':]+)["']/gi, function (m, a, n) {
+      return files[n] && files[n].kind === "url" ? a + '="' + files[n].v + '"' : m;
+    });
+    return text;
+  }
+  var pendingMsgs = [];
+  function toInner(m) { try { f.contentWindow.postMessage(m, "*"); } catch (e) {} }
+  CCER.on("render", function (m) {
+    last = m;
+    var doc = inline(m.text || "", m.files);
+    var tag = "<scr" + "ipt>" + helper + "</scr" + "ipt>";
+    doc = /<\/body>/i.test(doc) ? doc.replace(/<\/body>/i, function () { return tag + "</body>"; }) : doc + tag;
+    f.srcdoc = doc;
+  });
+  CCER.on("mark", function (m) { last && (last.comments = m.comments); toInner({ cce: "mark", comments: m.comments }); });
+  CCER.on("focus", function (m) { toInner(m); });
+  mode.addEventListener("change", function () {
+    toInner({ cce: "mode", comment: mode.checked });
+    document.getElementById("hint").textContent = mode.checked ? "點選元素即可留言" : "互動模式：可操作頁面，不會建立留言錨點";
+  });
+  window.addEventListener("message", function (e) {
+    if (e.source !== f.contentWindow) return;
+    var m = e.data; if (!m || !m.cce) return;
+    if (m.cce === "inner-ready") { toInner({ cce: "mode", comment: mode.checked }); if (last) toInner({ cce: "mark", comments: last.comments }); }
+    else if (m.cce === "anchor") CCER.post(m);
+  });
+})();
+</script>
+</body></html>

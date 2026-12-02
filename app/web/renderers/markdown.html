@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>markdown</title>
+<link rel="stylesheet" href="../common.css">
+<link rel="stylesheet" href="renderer.css">
+</head><body>
+<div id="root" class="md pad"></div>
+<script>window.CCE_BASE="../";</script>
+<script src="../md.js"></script>
+<script src="renderer.js"></script>
+<script>
+(function () {
+  var root = document.getElementById("root");
+  CCER.enableLinePick(root);
+  CCER.on("render", function (m) {
+    root.innerHTML = md.render(m.text || "", { lines: true });
+    md.hydrate(root);
+    CCER.markLines(root, m.comments);
+  });
+  CCER.on("mark", function (m) { CCER.markLines(root, m.comments); });
+})();
+</script>
+</body></html>
