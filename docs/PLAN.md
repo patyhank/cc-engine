@@ -37,33 +37,32 @@
 
 ---
 
-## 1. 整體架構（無常駐程序）
+## 1. 整體架構（單一執行檔、無常駐程序、無 CLI 模式）
 
 ```
-┌──────────────────────── cce-app（MyGo 原生 UI，也是 Hub）─────────────────┐
+┌──────────────────── cc-engine.exe（MyGo 原生 UI，也是 Hub）───────────────┐
 │ 側欄: Sessions │ Agents/登入 │ Council │ Skills │ Tasks                  │
 │ ┌──────────── Canvas（WebView：md / mermaid / HTML / 網頁 / 計畫 / 議會）──┐│
 │ ├──────────── Terminal（libghostty-vt，PTY 跑在 app 內，輸入＝agent TUI）─┤│
 │ └───────────────────────────────────────────────────────────────────────┘│
 │ 內核：PTY 管理 │ 事件匯流排 │ 委派 │ 議會 │ Skills │ Agent 註冊表/登入狀態 │
-└──────────────▲ 本機 IPC（named pipe，只在 app 開著時存在）─────────────────┘
-               │
-   cce hook … / cce mcp / cce CLI（短命程序，用完即結束）
+└──────────────▲ 本機 IPC（named pipe，app 開著時才存在）───────────────────┘
+               │  轉送
+   cc-engine.exe mcp / cc-engine.exe hook …（給 agent 呼叫的「轉接口」，不是給人用的 CLI）
 ```
 
-**沒有常駐程序。兩個執行檔，全部 Go，同一個 module github.com/patyhank/cc-engine：**
-1. **cce-app**：GUI 本身就是 Hub，負責：
-   - PTY 都跑在 app 內（terminal plugin 直接 Command 啟動）。
-   - 議會和委派工作在 app 開著時以 goroutine 執行。
-2. **cce**：短命的 CLI，子指令有 mcp、hook、delegate、council、skills、auth、install。
-   - cce mcp 的生命週期由 agent 管理：agent 啟動它，agent 結束它就跟著結束。
+**只有一個執行檔 cc-engine.exe**，module 是 github.com/patyhank/cc-engine。
 
-**app 有開 vs. 沒開：**
-- **app 有開**：cce 找得到 named pipe，就把事件和工作交給 app，畫面即時更新、可以開看得見的 pane。
-- **app 沒開**：cce 自己就地執行，例如 headless 委派、跑議會。
-  - 工作期間跑在 cce mcp 或 cce council 那個程序裡；長時間的工作會 spawn 一個**一次性 worker**（cce job run <id>），做完就退出，不常駐。
-  - 所有狀態寫到 ~/.cce/ 的檔案（JSONL/JSON）。app 下次打開時讀檔，補看歷史紀錄。
-- **代價**：關掉 app，裡面的互動 agent pane 也會跟著結束；這是不要常駐程序的取捨。之後如果需要，可以再用 terminal 的 Conn 介面補上 attach 功能。
+- **一律打開 GUI**：直接執行（沒有參數）就是打開 GUI；已經開著就把現有視窗帶到前面（MyGo 的 single instance）。所有操作都在 GUI 裡做，包括議會、委派、skills、登入，以及安裝整合。
+- **轉接口：給 agent 用的隱藏入口，不算 CLI 模式**
+  - 原因：agent 的 MCP（stdio）和 hooks 一定要有一個可以執行的指令，所以保留兩個入口：mcp 和 hook。
+  - 它們只做**轉送**：把 stdin 的內容透過 named pipe 交給 GUI，然後把結果傳回去，本身不做任何工作。
+  - **hook 事件**：GUI 沒開時，只把事件附加到 ~/.cce/inbox.jsonl 就立刻結束。不會為了一個 hook 把 GUI 叫起來，也不會拖慢 agent。
+  - **MCP 工具呼叫**（delegate、council 這類需要做事的）：GUI 沒開時，**自動啟動 GUI**（可選擇最小化或縮到系統匣），等連上之後再轉送。
+  - canvas_show 這類純顯示的呼叫，GUI 沒開時同樣會啟動 GUI。
+- **工作都在 GUI 裡跑**：議會、委派、skills 學習都在 GUI 內以 goroutine 執行，狀態同時寫到 ~/.cce/。GUI 重新開啟時，會讀檔補上 inbox 和歷史紀錄。
+- **代價**：關掉 GUI，正在跑的工作會被中止，但會記錄成 interrupted，可以重新開始。互動 agent 的 pane 也會一起結束。
+  - 關閉視窗時，如果還有工作在跑，會先跳確認；也可以設定成「關閉視窗＝縮到系統匣」。
 
 ---
 
@@ -72,8 +71,8 @@
 ### 2.1 三種管道
 | 管道 | 用途 | 實作 |
 |---|---|---|
-| **MCP 工具**（主要） | 任何 agent 都能呼叫 delegate / council / skills | cce mcp，stdio JSON-RPC 自己寫（只需要 initialize、tools/list、tools/call），透過各家 mcp add 註冊 |
-| **Hooks / Mods**（觀測＋狀態） | 回報狀態、擷取最後回覆、記錄 skill 使用、注入上下文 | cce hook <agent> <event>，從 stdin 讀 JSON 後轉給 cce-app；OpenCode 用一支 JS 外掛 spawn cce hook |
+| **MCP 工具**（主要） | 任何 agent 都能呼叫 delegate / council / skills | cc-engine.exe mcp（轉接口），stdio JSON-RPC 自己寫（只需要 initialize、tools/list、tools/call），透過各家 mcp add 註冊 |
+| **Hooks / Mods**（觀測＋狀態） | 回報狀態、擷取最後回覆、記錄 skill 使用、注入上下文 | cc-engine.exe hook <agent> <event>（轉接口），從 stdin 讀 JSON 後轉給 GUI；OpenCode 用一支 JS 外掛 spawn 它 |
 | **終端注入** | 把任務丟給「看得見的」互動 agent | app 對該 pane 的 PTY 做 Send/Paste（使用者正在打字時先排隊） |
 
 ### 2.2 委派模式
@@ -116,7 +115,7 @@
 
 ## 4. 議會模式（Multi-Agent Adversarial Council Review）
 
-以 **internal/council 套件**實作（app 內跑或 cce 一次性 worker 跑），另外暴露成 MCP 工具（council_start/status/wait/result）、CLI（cce council run）和 GUI 面板。所有 agent 都能用。
+以 **internal/council 套件**實作，在 GUI 內執行。入口有兩個：MCP 工具（council_start/status/wait/result），以及 GUI 面板的「開議會」。所有 agent 都能用。
 
 ### 4.1 資料模型
 ```go
@@ -181,11 +180,14 @@ type Round struct { N int; Focus string; Openings, Votes []Statement; Draft, Fin
 採集(hooks) → 萃取候選 → 驗證/審查 → 上線(同步到各 agent) → 使用追蹤 → 反思修訂/淘汰
 ```
 - **採集**：Stop / SessionEnd hook 把 transcript 指標放進 ~/.cce/learn/queue.jsonl；PostToolUse 中 tool=Skill 的事件記錄 skill 使用次數；也記錄使用者的糾正（例如「不對」「改回去」）作為負訊號。
-- **萃取**（cce skills learn，排程或閒置時跑）：用 learner 模型讀 transcript，只萃取「非顯而易見、可重複、已經驗證成功」的流程；輸出候選 SKILL.md 加上證據（session id 和片段）。多數 session 預期應該什麼都不產出。
-- **把關**：候選要在 ≥2 個 session 出現過，或通過一個小型議會（2 席：實用性審查加反例審查）才能上線；也可以設定成要使用者按「採用」。
+- **萃取**（GUI 在閒置時或依排程自動跑，也可以手動按）：用 learner 模型讀 transcript，只萃取「非顯而易見、可重複、已經驗證成功」的流程；輸出候選 SKILL.md 加上證據（session id 和片段）。多數 session 預期應該什麼都不產出。
+- **把關（可設定，兩種模式）**：
+  - **review**：候選先放進 GUI 的「Skills 審核」佇列。你看證據、diff 和試跑結果後，按採用、修改或丟棄。
+  - **always bypass**：候選通過基本門檻（≥ min_evidence 次出現，加上安全掃描）就直接上線。上線後一樣會被追蹤分數，表現差會被自動封存，也都可以回滾。
+  - 修訂（反思產生的新版本）走同一個模式設定，也可以另外設定，例如「新 skill 要 review，修訂可以 bypass」。
 - **上線**：正本放在 ~/.cce/skills/<name>/（SKILL.md、meta.json 和 history/），同步到 ~/.claude/skills/cce-*、~/.codex/skills/cce-*、opencode 和 agy 的目錄。Grok 已經會讀 Claude 的目錄，所以不另外寫入。
 - **使用回饋**：MCP 工具 skill_feedback(name, helpful, note) 讓 agent 自己回報；再加上 hook 統計觸發次數、事後是否被使用者糾正。
-- **反思**（cce skills reflect）：
+- **反思**（GUI 排程自動跑，或手動按）：
   - 對有新使用紀錄的 skill，請模型比較成功和失敗的案例，提出修訂 diff，版本號 +1，舊版保留在 history。
   - 分數 = 有幫助次數 / 使用次數，並隨時間衰減；30 天沒用或分數低於門檻就**封存**（不刪除）。
   - 內容重疊的 skill 提議合併。
@@ -199,7 +201,7 @@ type Round struct { N int; Focus string; Openings, Votes []Statement; Draft, Fin
 
 ### 機制
 1. **觸發方式：手動加情境提醒（預設不強制攔截）**
-   - **手動**：/cce rca、GUI 按鈕，或 agent 自己呼叫 MCP 的 rootcause_start。
+   - **手動**：/cc-engine:rca、GUI 按鈕，或 agent 自己呼叫 MCP 的 rootcause_start。
    - **情境提醒**：hook 偵測到特定情境時，在 GUI 跳出提醒，並可以透過 hook 的 additionalContext 輕提示 agent，但**不阻擋**。觸發的情境有：
      - 任務是除錯或修 bug。
      - 同一個檔案或模組短期內第二次修。
@@ -220,7 +222,7 @@ type Round struct { N int; Focus string; Openings, Votes []Statement; Draft, Fin
    - 判定不成立時，把質疑內容回饋給原本的 agent，讓它繼續追。
 5. **深度等級**（可設定，預設要求到 L3）：
    - L0 症狀、L1 直接原因、L2 機制、L3 成因（為什麼可能發生，以及為什麼沒被擋下）、L4 系統性預防（同類全修，加上防護網）。
-6. **防無限循環**：同一輪最多攔截 N 次（預設 2）。超過就放行，但在 GUI 標成「根因未確認」，讓人決定。使用者可以用 /cce skip-rca 或設定白名單略過。
+6. **防無限循環**：同一輪最多攔截 N 次（預設 2）。超過就放行，但在 GUI 標成「根因未確認」，讓人決定。使用者可以用 /cc-engine:skip-rca 或設定白名單略過。
 7. **缺陷知識庫**：
    - 每份根因報告存到 ~/.cce/rootcause/，記錄缺陷類型、模組和根因標籤。
    - **再發偵測**：新的 bug 與舊的根因相似時，自動附上歷史資料，並提示「上次只修了表面嗎？」。
@@ -250,26 +252,28 @@ Canvas 的「根因」分頁：
 
 ---
 
-## 7. 安裝器 cce install
-- 預設 --dry-run 列出將修改的檔案；實際執行時先把原檔備份到 ~/.cce/backup/<ts>/，並可用 cce uninstall 還原。
-- 修改的內容：
-  - 各家 mcp add cce -- cce mcp。
-  - Claude 的 settings.json hooks（合併寫入，不覆蓋）。
-  - ~/.grok/hooks/cce.json，並處理 compat 重複觸發。
+## 7. 安裝整合（GUI 內）
+- 在 Agents 面板，每個 agent 都有「安裝整合／移除整合」按鈕。
+- 按下後先顯示**預覽 diff**，列出要改哪些檔案、改什麼；確認之後先把原檔備份到 ~/.cce/backup/<ts>/，再寫入。移除時會還原。
+- 會修改的內容：
+  - 各家的 mcp add cc-engine -- <exe 絕對路徑> mcp。
+  - Claude settings.json 的 hooks（合併寫入，不覆蓋原有設定）。
+  - ~/.grok/hooks/cc-engine.json。
   - ~/.codex/hooks.json。
-  - ~/.config/opencode/plugins/cce/。
+  - ~/.config/opencode/plugins/cc-engine/。
   - skills 同步。
+- 執行檔換位置時（例如更新後），自動偵測並修正上面寫入的路徑。
 
 ---
 
 ## 8. 目錄與設定
 ```
 cc-engine/
-  cmd/cce  cmd/cce-app
+  main.go       # 單一入口：無參數 → GUI；mcp / hook → 轉接口
   internal/
     agents/     # 註冊表、偵測、無頭 runner、輸出解析器
     session/    # app 內的 pane/PTY 管理（terminal plugin）
-    ipc/        # cce ↔ app（named pipe）；app 不在時本地執行
+    ipc/        # 轉接口 ↔ GUI（named pipe）、GUI 自動啟動、inbox
     mcp/        # stdio MCP server
     hooks/      # 各家 payload 正規化
     tasks/      # 委派
@@ -298,7 +302,8 @@ token_budget = 400000
 late_entry_tags = ["art","copy","brand"]
 [skills]
 learner = "claude:sonnet"
-auto_promote = false
+promotion = "review"      # "review" | "bypass"
+revision  = "review"      # 修訂版本的上線模式，可以跟新 skill 分開設定
 min_evidence = 2
 archive_after_days = 30
 ```
@@ -309,8 +314,8 @@ archive_after_days = 30
 | M | 內容 | 驗收 |
 |---|---|---|
 | **M0** | 技術驗證：MyGo 視窗裡放 Split(WebView + libghostty 終端) 跑 claude；Canvas 用 marked + mermaid 渲染一段 md | 截圖可見；能在終端輸入、Canvas 能渲染 mermaid |
-| **M1** | cce CLI + MCP（canvas_show、delegate headless、task_wait）＋ install --dry-run；agent 註冊表與登入狀態 | 從 Claude 裡呼叫 delegate 給 grok 並取回結果；Canvas 收到推送 |
-| **M2** | hooks 回報狀態；visible 委派；transcript 追蹤；app 沒開時的一次性 worker | 側欄狀態燈正確；app 沒開也能從 Claude 委派並取回結果 |
+| **M1** | 轉接口（mcp/hook）+ named pipe + GUI 自動啟動；MCP 工具：canvas_show、delegate（headless）、task_wait；Agents 面板（登入狀態、安裝整合預覽） | 從 Claude 裡呼叫 delegate 給 grok 並取回結果；GUI 沒開時會自動打開；Canvas 收到推送 |
+| **M2** | hooks 回報狀態；visible 委派；transcript 追蹤；inbox 補讀 | 側欄狀態燈正確；GUI 關閉期間的事件在重開後補上 |
 | **M2.5** | 根因引擎：手動觸發 + 情境提醒 + rootcause_submit + 表面修補偵測 + 跨模型稽核 + 缺陷知識庫 | 修 bug 時只加 null check 會跳提醒；手動觸發後產出因果鏈；稽核員能退回 |
 | **M3** | 議會引擎 + MCP + GUI 面板（席次編輯、收斂圖、草案 diff） | 任一 agent 呼叫 council 跑完 3 輪；major 數量曲線可見；膠著時會導入新席次 |
 | **M4** | Skills：採集、萃取、把關、同步、反思、封存 | 跑完數個 session 後產生候選；採用後各 agent 看得到；能回滾 |
@@ -321,11 +326,11 @@ archive_after_days = 30
 ## 10. 已決定事項（2026-12-02）
 | 項目 | 決定 |
 |---|---|
-| 名稱 / module | cc-engine / github.com/patyhank/cc-engine（private repo） |
+| 名稱 / module | cc-engine / github.com/patyhank/cc-engine（private repo），單一執行檔 cc-engine.exe |
 | 授權 | All Rights Reserved |
-| 程序模型 | **無常駐程序**；PTY 在 app 內；cce 為短命 CLI，長時間工作用一次性 worker |
+| 程序模型 | **無常駐程序、無 CLI 模式**；執行就是開 GUI；mcp/hook 只是給 agent 用的轉接口，需要時會自動啟動 GUI |
 | 議會席次 | 自動建立、不需確認；視覺化要做好（見 4.4） |
 | 模型呼叫 | 只走各家 CLI，不使用 API key |
 | Grok 讀 Claude 設定 | 先不處理（不常用） |
 | 根因檢查 | 手動觸發，加上特定情境提醒；強制攔截為選用、預設關閉 |
-| Skills 上線 | 尚未決定，暫定 auto_promote=false（人工採用） |
+| Skills 上線 | 可設定：review（人工審核佇列）或 always bypass；新 skill 和修訂可以分開設定 |
