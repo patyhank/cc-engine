@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>用量</title>
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="usage.css">
+<link rel="stylesheet" href="fonts/fonts.css">
+</head><body>
+<!-- Usage meter panel. Needs bridge method usage.get and cce.event kind "usage"
+     (see app/usage.go). Open directly or embed in a panel/tab. -->
+<header class="uhead row">
+  <strong>用量</strong>
+  <span id="updated" class="dim mono"></span>
+  <span class="grow"></span>
+  <button id="refresh" class="btn sm ghost" title="重新讀取">重新整理</button>
+</header>
+<main id="meters" class="grow scroll" aria-live="polite"></main>
+<script src="mock.js"></script>
+<script src="md.js"></script>
+<script src="common.js"></script>
+<script src="usage.js"></script>
+</body></html>

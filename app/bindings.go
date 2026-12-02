@@ -82,6 +82,7 @@ func (b *Bindings) build() {
 	t["projects.list"] = func(context.Context, json.RawMessage) (any, error) {
 		return nonNil(s.Projects.List()), nil
 	}
+	t["usage.get"] = b.usageGet // app/usage.go
 	t["sessions.list"] = func(context.Context, json.RawMessage) (any, error) {
 		return nonNil(s.Sessions.List()), nil
 	}

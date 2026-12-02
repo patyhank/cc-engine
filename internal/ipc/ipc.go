@@ -37,7 +37,22 @@ const (
 	MethodMCPTools = "mcp.tools"
 	MethodMCPCall  = "mcp.call"
 	MethodPing     = "ping"
+	MethodUsage    = "usage" // statusline relay -> GUI (optional UsageHandler)
 )
+
+// UsageRequest is the params of the "usage" method: one statusline report.
+type UsageRequest struct {
+	Agent   string          `json:"agent"`
+	Session string          `json:"session,omitempty"`
+	Time    time.Time       `json:"time"`
+	Payload json.RawMessage `json:"payload"` // the agent's raw statusline JSON
+}
+
+// UsageHandler is an optional interface of the Handler: when implemented it
+// receives "usage" reports; otherwise the method is accepted and dropped.
+type UsageHandler interface {
+	Usage(ctx context.Context, req UsageRequest) error
+}
 
 // maxLine bounds one JSON-RPC message (artifacts can be large).
 const maxLine = 64 << 20
@@ -260,6 +275,17 @@ func serveConn(ctx context.Context, conn net.Conn, h Handler, token string) {
 func dispatch(ctx context.Context, h Handler, m rpcMsg) (json.RawMessage, error) {
 	switch m.Method {
 	case MethodPing:
+		return json.RawMessage("true"), nil
+	case MethodUsage:
+		var req UsageRequest
+		if err := json.Unmarshal(m.Params, &req); err != nil {
+			return nil, err
+		}
+		if uh, ok := h.(UsageHandler); ok {
+			if err := uh.Usage(ctx, req); err != nil {
+				return nil, err
+			}
+		}
 		return json.RawMessage("true"), nil
 	case MethodHook:
 		var req HookRequest

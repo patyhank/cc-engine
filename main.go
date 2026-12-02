@@ -5,6 +5,7 @@
 //
 //	cc-engine mcp  [--session <id>]   stdio MCP server, relays to the GUI
 //	cc-engine hook <agent> <event>    hook relay: stdin JSON -> GUI (or inbox)
+//	cc-engine statusline <agent>      statusLine relay: prints a short text, JSON -> GUI usage meters
 package main
 
 import (
@@ -27,6 +28,8 @@ func main() {
 			exit(relay.RunMCP(os.Args[2:]))
 		case "hook":
 			exit(relay.RunHook(os.Args[2:]))
+		case "statusline":
+			exit(relay.RunStatusLine(os.Args[2:]))
 		}
 	}
 	exit(app.Run())

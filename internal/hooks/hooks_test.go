@@ -94,6 +94,13 @@ func TestClaudeSettings(t *testing.T) {
 			t.Errorf("%s: %+v", ev, h)
 		}
 	}
+	var sl struct {
+		StatusLine struct{ Type, Command string } `json:"statusLine"`
+	}
+	_ = json.Unmarshal(b, &sl)
+	if sl.StatusLine.Type != "command" || sl.StatusLine.Command != `"C:/Users/me/cc-engine.exe" statusline claude --session s-1` {
+		t.Errorf("statusLine: %+v", sl.StatusLine)
+	}
 	if s.Hooks[PreToolUse][0].Matcher != "*" {
 		t.Error("tool hooks need a matcher")
 	}

@@ -270,6 +270,7 @@ const (
 	EvApproval       EventKind = "approval"  // data: Approval
 	EvNotify         EventKind = "notify"    // data: Notification
 	EvExtension      EventKind = "extension" // extension-defined; Data carries its own payload
+	EvUsage          EventKind = "usage"     // data: usage.Snapshot (Agents holds the changed agent only)
 )
 
 // Event is the envelope on the bus and in ~/.cce/inbox.jsonl.

@@ -58,7 +58,17 @@ func BuildClaudeSettings(exe, session string) ([]byte, error) {
 	if err := check(exe, session); err != nil {
 		return nil, err
 	}
-	return json.MarshalIndent(map[string]any{"hooks": groups(exe, "claude", session)}, "", "  ")
+	return json.MarshalIndent(map[string]any{
+		"hooks":      groups(exe, "claude", session),
+		"statusLine": map[string]any{"type": "command", "command": StatusLineCommand(exe, "claude", session)},
+	}, "", "  ")
+}
+
+// StatusLineCommand returns the statusLine command that feeds the usage
+// meters: "<exe>" statusline <agent> --session <id>. The relay prints a short
+// status text and forwards the JSON to the GUI (or ~/.cce/usage.jsonl).
+func StatusLineCommand(exe, agent, session string) string {
+	return fmt.Sprintf("%q statusline %s --session %s", filepath.ToSlash(exe), agent, session)
 }
 
 // BuildAgySettings returns the JSON for `agy --settings` (session-only
