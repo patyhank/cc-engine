@@ -34,8 +34,9 @@ func hasFormat(fs []transfer.Format, want transfer.Format) bool {
 // handleImagePaste implements the terminal OnPaste hook. When the clipboard
 // holds an image and no text, the PNG is saved under dir; then
 // (dir is resolved lazily, only when an image is pasted):
-//   - for claude it returns false so the TUI handles the native image paste;
-//   - for other agents the file path is pasted as text and true is returned.
+// the file path is pasted as text and true is returned. Claude Code turns a
+// pasted image path into an [Image #n] attachment; a bare Ctrl+V never
+// reaches its TUI because the terminal handles the paste itself.
 //
 // Any other clipboard (text, files) is left to the terminal (false).
 func handleImagePaste(d clipboard, agent model.AgentID, dir func() string, target pasteTarget, now func() time.Time) bool {
@@ -51,9 +52,7 @@ func handleImagePaste(d clipboard, agent model.AgentID, dir func() string, targe
 	if err != nil {
 		return false
 	}
-	if agent == model.AgentClaude {
-		return false
-	}
+	_ = agent
 	target.Paste(path)
 	return true
 }

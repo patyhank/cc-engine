@@ -290,11 +290,11 @@ func TestImagePaste(t *testing.T) {
 	dirFn := func() string { return dir }
 
 	sink := &pasteSink{}
-	if handleImagePaste(img, model.AgentClaude, dirFn, sink, nil) {
-		t.Fatal("claude: the TUI handles the paste natively, hook must return false")
+	if !handleImagePaste(img, model.AgentClaude, dirFn, sink, nil) {
+		t.Fatal("claude: the hook must paste the saved image path")
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "*.png"))
-	if len(files) != 1 || len(sink.got) != 0 {
+	if len(files) != 1 || len(sink.got) != 1 || sink.got[0] != files[0] {
 		t.Fatalf("claude: files=%v pasted=%v", files, sink.got)
 	}
 
