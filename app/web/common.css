@@ -5,7 +5,7 @@
   --accent:#60CDFF; --warn:#F2C661; --ok:#6CCB5F; --err:#FF99A4;
   --r:4px; --row:28px;
   --font:"Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif;
-  --mono:"Cascadia Mono","Cascadia Code",Consolas,ui-monospace,monospace;
+  --mono:var(--font-mono, "Cascadia Mono", Consolas, monospace);
   color-scheme:dark;
 }
 *{box-sizing:border-box}

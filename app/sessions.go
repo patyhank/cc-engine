@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -436,7 +437,7 @@ func (m *Manager) ingest(s model.Session) {
 	if m.deps.Output == nil || s.Transcript == "" {
 		return
 	}
-	if err := m.deps.Output.Ingest(s.ID, s.Agent, s.Transcript); err != nil {
+	if err := m.deps.Output.Ingest(s.ID, s.Agent, s.Transcript); err != nil && !errors.Is(err, fs.ErrNotExist) { // the agent creates the file lazily
 		log.Printf("cc-engine: ingest %s: %v", s.ID, err)
 	}
 }

@@ -10,7 +10,7 @@ import (
 
 // FS holds output.html, panel.html, the renderers/ pages and shared assets.
 //
-//go:embed *.html *.css *.js renderers vendor
+//go:embed *.html *.css *.js renderers vendor fonts
 var FS embed.FS
 
 // Sub returns FS rooted at the pages (it never fails for the embedded layout).

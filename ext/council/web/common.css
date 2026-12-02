@@ -1,5 +1,5 @@
 :root{--term:#0C0C0C;--chrome:#1C1C1C;--pane:#141414;--surface:#202020;--flyout:#2B2B2B;--line:#2E2E2E;--line2:#3D3D3D;--text:#F3F3F3;--muted:#ADADAD;--dim:#8E8E8E;--accent:#60CDFF;--warn:#F2C661;--ok:#6CCB5F;--err:#FF99A4;
---ui:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;--mono:"Cascadia Mono","Cascadia Code",Consolas,monospace}
+--ui:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;--mono:var(--font-mono, "Cascadia Mono", Consolas, monospace)}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--pane);color:var(--text);font:12px/1.45 var(--ui)}
 body{padding:8px;min-width:280px}

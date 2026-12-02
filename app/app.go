@@ -17,6 +17,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/patyhank/cc-engine/internal/fonts"
 	"github.com/patyhank/cc-engine/internal/ipc"
 	"github.com/patyhank/cc-engine/internal/paths"
 	"github.com/patyhank/cc-engine/pkg/model"
@@ -32,6 +33,9 @@ func RunWith(d Deps) error {
 		return fmt.Errorf("create state dir: %w", err)
 	}
 	mygo.App.SetName("cc-engine")
+	if err := fonts.Register(ui.RegisterFont); err != nil {
+		log.Printf("cc-engine: fonts: %v", err)
+	}
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil // the first instance was asked to focus itself
 	}

@@ -3,7 +3,7 @@
 <style>
 :root{--term:#0C0C0C;--chrome:#1C1C1C;--pane:#141414;--surface:#202020;--flyout:#2B2B2B;--line:#2E2E2E;--line2:#3D3D3D;--text:#F3F3F3;--muted:#ADADAD;--dim:#8E8E8E;--accent:#60CDFF;--warn:#F2C661;--ok:#6CCB5F;--err:#FF99A4}
 *{box-sizing:border-box}body{margin:0;background:var(--pane);color:var(--text);font:12px/1.45 "Segoe UI Variable","Segoe UI",sans-serif}
-code,.mono{font-family:"Cascadia Mono",Consolas,monospace;font-size:11px}
+code,.mono{font-family:var(--font-mono, "Cascadia Mono", Consolas, monospace);font-size:11px}
 header{display:flex;gap:6px;align-items:center;padding:6px 8px;background:var(--chrome);border-bottom:1px solid var(--line);position:sticky;top:0}
 header input{flex:1;background:var(--term);color:var(--text);border:1px solid var(--line2);border-radius:4px;padding:3px 6px;font:inherit}
 button{background:var(--surface);color:var(--text);border:1px solid var(--line2);border-radius:4px;padding:3px 8px;font:inherit;cursor:pointer}
@@ -14,7 +14,8 @@ h2{margin:10px 8px 4px;font-size:11px;color:var(--dim);font-weight:600;letter-sp
 .tag{padding:0 5px;border-radius:3px;background:var(--flyout);color:var(--muted);font-size:11px}
 .warn{color:var(--warn)}.ok{color:var(--ok)}.err{color:var(--err)}
 .empty{margin:12px 8px;color:var(--dim)}
-</style></head><body>
+</style><link rel="stylesheet" href="/fonts/fonts.css">
+</head><body>
 <header><input id="q" placeholder="搜尋缺陷知識庫（症狀、根因、標籤、檔案）"><button id="go">搜尋</button><button id="rca" title="對目前工作階段開始根因分析">根因分析</button></header>
 <h2>提醒</h2><div id="reminders"></div>
 <h2 id="dh">缺陷知識庫</h2><div id="defects"></div>

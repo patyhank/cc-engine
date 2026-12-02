@@ -14,7 +14,7 @@ html,body{margin:0;height:100%;background:var(--pane);color:var(--text);font:13p
 button{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line2);border-radius:4px;padding:2px 8px;height:24px;cursor:pointer}
 button:hover{background:var(--flyout)}
 button.on{border-color:var(--accent);color:var(--accent)}
-#zoom{color:var(--muted);min-width:44px;text-align:right;font-family:"Cascadia Mono",Consolas,monospace;font-size:12px}
+#zoom{color:var(--muted);min-width:44px;text-align:right;font-family:var(--font-mono, "Cascadia Mono", Consolas, monospace);font-size:12px}
 #spacer{flex:1}
 #view{position:relative;overflow:hidden;background:var(--term);cursor:grab;touch-action:none;
  background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:24px 24px}
@@ -34,10 +34,11 @@ button.on{border-color:var(--accent);color:var(--accent)}
 .cm{padding:4px 6px;border-radius:4px;color:var(--muted);font-size:12px;cursor:pointer;white-space:normal}
 .cm:hover{background:var(--surface)}
 .cm.sent{opacity:.5}
-.cm code{display:block;color:var(--dim);font:11px "Cascadia Mono",Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm code{display:block;color:var(--dim);font:11px var(--font-mono, "Cascadia Mono", Consolas, monospace);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #empty{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--dim)}
 #toast{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:var(--flyout);border:1px solid var(--line2);border-radius:4px;padding:4px 10px;display:none}
 </style>
+<link rel="stylesheet" href="/fonts/fonts.css">
 </head>
 <body>
 <div id="app">

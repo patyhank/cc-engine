@@ -127,7 +127,7 @@ func (e *Ext) Manifest() extapi.Manifest {
 	return extapi.Manifest{
 		ID: ExtID, Name: "Skills 自我進化", Version: "0.1.0", Builtin: true,
 		Description: "從完成的工作萃取 skill，審核上線、追蹤使用、反思修訂與封存",
-		Permissions: []extapi.Permission{extapi.PermCallModels},
+		Permissions: []extapi.Permission{extapi.PermCallModels, extapi.PermReadProject},
 		Contributes: extapi.Contributes{
 			Commands: []extapi.Command{
 				{ID: "skills.distill", Title: "Skills：萃取候選", Run: e.cmdDistill},

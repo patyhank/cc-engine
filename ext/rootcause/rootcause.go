@@ -109,7 +109,7 @@ func (e *Ext) Manifest() extapi.Manifest {
 	return extapi.Manifest{
 		ID: ExtID, Name: "根因引擎", Version: "0.1.0", Builtin: true,
 		Description: "不只修表面：深度階梯、表面修補偵測、跨模型質疑與缺陷知識庫",
-		Permissions: []extapi.Permission{extapi.PermCallModels},
+		Permissions: []extapi.Permission{extapi.PermCallModels, extapi.PermWriteProject}, // WriteProject: nudges are typed into the session
 		Contributes: extapi.Contributes{
 			Commands: []extapi.Command{
 				{ID: "rootcause.start", Title: "根因分析：對目前工作階段開始", Run: e.cmdStart},

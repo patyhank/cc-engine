@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/terminal"
@@ -151,6 +152,47 @@ func (g *gui) createWindow() {
 	go g.refreshAgents()
 	if os.Getenv("CCE_DEBUG_AUTOSESSION") != "" {
 		go g.debugAutoSession()
+	}
+	if os.Getenv("CCE_DEBUG_WEB") != "" {
+		go g.debugWeb()
+	}
+}
+
+// debugWeb (CCE_DEBUG_WEB=1) logs what the WebViews show every few seconds:
+// URL, the JS errors recorded by mock.js (window.__cceErrors) and, for the
+// right panel, the state of an embedded extension iframe. CCE_DEBUG_REVEAL=<view id>
+// first selects that extension view in the right panel.
+func (g *gui) debugWeb() {
+	if v := os.Getenv("CCE_DEBUG_REVEAL"); v != "" {
+		time.Sleep(2 * time.Second)
+		g.post(func() { g.revealView(v, true) })
+	}
+	const probe = `(function(){var r={u:location.href,e:window.__cceErrors||[],n:document.body?document.body.innerText.length:-1,h:document.querySelectorAll(".hcard").length,a:document.querySelectorAll(".achip,.arow").length,m:!!(window.mygo&&window.mygo.__mock)};
+var f=document.querySelector("iframe");if(f&&f.contentWindow){try{r.fb=!!f.contentWindow.mygo;r.fm=!!(f.contentWindow.mygo&&f.contentWindow.mygo.__mock);r.fl=(f.contentDocument.body.innerText||"").slice(0,80);r.fe=f.contentWindow.__cceErrors||null}catch(x){r.fx=String(x)}}
+return JSON.stringify(r)})()`
+	for {
+		time.Sleep(3 * time.Second)
+		done := make(chan map[string]*mygo.WebView, 1)
+		g.post(func() {
+			m := map[string]*mygo.WebView{}
+			for id, v := range g.outViews {
+				if v != nil {
+					m["output:"+string(id)] = v
+				}
+			}
+			if g.panel != nil {
+				m["panel"] = g.panel
+			}
+			done <- m
+		})
+		select {
+		case m := <-done:
+			for name, v := range m {
+				res, err := v.Page().Eval(probe)
+				log.Printf("cc-engine: web %s: %v err=%v", name, res, err)
+			}
+		case <-time.After(2 * time.Second):
+		}
 	}
 }
 
