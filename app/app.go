@@ -56,6 +56,7 @@ func RunWith(d Deps) error {
 	}
 	g = newGUI(svc)
 	b := NewBindings(svc)
+	g.bind = b
 	b.FocusSession = func(id model.ID) { g.post(func() { g.activate(id); g.focusWindow() }) }
 	b.OpenArtifact = func(id model.ID) { g.post(func() { g.openArtifact(id) }) }
 	b.CardsSize = func(id model.ID, w, h int) { g.post(func() { g.setCardsSize(id, w, h) }) }
