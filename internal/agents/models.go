@@ -202,9 +202,9 @@ func (s *Service) ModelList(ctx context.Context, id model.AgentID, dir string) (
 	list := append([]ModelInfo(nil), base...)
 	if id == model.AgentCodex {
 		if def := codexConfigModel(home); def != "" {
-			for i := range list {
-				list[i].Default = list[i].ID == def
-			}
+			// The configured model may be hidden from "codex debug models";
+			// list it anyway so the default is visible and selectable.
+			list = markDefault(list, ModelInfo{ID: def, Label: def, Detail: def}, def)
 		}
 	}
 	return list, nil
