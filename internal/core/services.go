@@ -29,6 +29,7 @@ type LaunchRequest struct {
 	Resume      string   // agent's own session id to resume
 	Interactive bool     // TUI in a PTY (true) or headless print/exec (false)
 	RelayExe    string   // absolute path of cc-engine.exe, for MCP/hooks injection
+	Project     model.ID // owning project, selects project-scoped user MCP servers (may be empty)
 	Task        model.ID // task this launch works on (exported as CCE_TASK_ID)
 	Depth       int      // delegation depth of that task (exported as CCE_DEPTH)
 	ExtraArgs   []string // extra CLI flags inserted before the prompt (claude: --plugin-dir); other agents ignore them
@@ -51,12 +52,16 @@ type ACPSpec struct {
 	MCP       []MCPServer // injected through session/new, no config file written
 }
 
-// MCPServer is a stdio MCP server handed to the agent in session/new.
+// MCPServer is an MCP server handed to the agent in session/new. Type is ""
+// (stdio, Command/Args/Env), "http" or "sse" (URL/Headers).
 type MCPServer struct {
 	Name    string
 	Command string
 	Args    []string
 	Env     map[string]string
+	Type    string
+	URL     string
+	Headers map[string]string
 }
 
 // LaunchPlan is a zero-footprint command line: all integration is injected

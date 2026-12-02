@@ -97,13 +97,47 @@ type EnvVariable struct {
 	Value string `json:"value"`
 }
 
-// McpServer is a stdio MCP server (the baseline every agent supports; the
-// stdio variant has no "type" discriminator).
+// McpServer is an MCP server of session/new. The stdio variant (the baseline
+// every agent supports) has no "type" discriminator; "http" and "sse" carry a
+// URL and header list and may only be sent when the agent's
+// mcpCapabilities allow them.
 type McpServer struct {
-	Name    string        `json:"name"`
-	Command string        `json:"command"`
-	Args    []string      `json:"args"`
-	Env     []EnvVariable `json:"env"`
+	Type    string // "" (stdio), "http" or "sse"
+	Name    string
+	Command string
+	Args    []string
+	Env     []EnvVariable
+	URL     string
+	Headers []EnvVariable
+}
+
+// MarshalJSON emits the ACP wire shape of the variant.
+func (m McpServer) MarshalJSON() ([]byte, error) {
+	if m.Type == "http" || m.Type == "sse" {
+		h := m.Headers
+		if h == nil {
+			h = []EnvVariable{}
+		}
+		return json.Marshal(struct {
+			Type    string        `json:"type"`
+			Name    string        `json:"name"`
+			URL     string        `json:"url"`
+			Headers []EnvVariable `json:"headers"`
+		}{m.Type, m.Name, m.URL, h})
+	}
+	args, env := m.Args, m.Env
+	if args == nil {
+		args = []string{}
+	}
+	if env == nil {
+		env = []EnvVariable{}
+	}
+	return json.Marshal(struct {
+		Name    string        `json:"name"`
+		Command string        `json:"command"`
+		Args    []string      `json:"args"`
+		Env     []EnvVariable `json:"env"`
+	}{m.Name, m.Command, args, env})
 }
 
 type NewSessionRequest struct {

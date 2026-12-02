@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/patyhank/cc-engine/internal/hooks"
+	"github.com/patyhank/cc-engine/internal/mcpconf"
 )
 
 // ---------------------------------------------------------------- claude
@@ -29,13 +30,21 @@ func buildClaude(b *buildIn) error {
 			a = append(a, "--append-system-prompt", strings.TrimSpace(b.System))
 		}
 	}
+	servers := map[string]any{}
+	for _, s := range b.userMCP(nil) {
+		servers[s.Name] = mcpconf.ClaudeEntry(s)
+	}
 	if b.hasRelay() {
-		mcp, err := b.writeJSON("mcp.json", map[string]any{"mcpServers": map[string]any{
-			"cc-engine": map[string]any{"type": "stdio", "command": b.RelayExe, "args": mcpArgs(b.Session)},
-		}})
+		servers[mcpconf.SelfName] = map[string]any{"type": "stdio", "command": b.RelayExe, "args": mcpArgs(b.Session)}
+	}
+	if len(servers) > 0 {
+		mcp, err := b.writeJSON("mcp.json", map[string]any{"mcpServers": servers})
 		if err != nil {
 			return err
 		}
+		a = append(a, "--mcp-config", mcp)
+	}
+	if b.hasRelay() {
 		hs, err := hooks.BuildClaudeSettings(b.RelayExe, string(b.Session))
 		if err != nil {
 			return err
@@ -44,7 +53,7 @@ func buildClaude(b *buildIn) error {
 		if err != nil {
 			return err
 		}
-		a = append(a, "--mcp-config", mcp, "--settings", settings)
+		a = append(a, "--settings", settings)
 	}
 	for _, d := range b.ExtraDirs {
 		a = append(a, "--add-dir", d)
@@ -105,6 +114,15 @@ func buildCodex(b *buildIn) error {
 	if b.Model != "" {
 		a = append(a, "-m", b.Model)
 	}
+	for _, s := range b.userMCP(func(s mcpconf.Server) string {
+		if _, ok := mcpconf.CodexOverrides(s); !ok {
+			return "codex does not support " + s.Transport + " MCP servers"
+		}
+		return ""
+	}) {
+		ov, _ := mcpconf.CodexOverrides(s)
+		a = append(a, ov...)
+	}
 	if b.hasRelay() {
 		a = append(a, tomlOverride("mcp_servers.cc-engine.command", tomlStr(b.RelayExe))...)
 		a = append(a, tomlOverride("mcp_servers.cc-engine.args", tomlArr(mcpArgs(b.Session)))...)
@@ -159,11 +177,20 @@ func buildCodex(b *buildIn) error {
 // opencode merges over the user's own, never written to disk by us.
 func openCodeConfig(b *buildIn, pluginURL string) map[string]any {
 	cfg := map[string]any{}
+	mcp := map[string]any{}
+	for _, s := range b.userMCP(nil) {
+		mcp[s.Name] = mcpconf.OpenCodeEntry(s)
+	}
 	if b.hasRelay() {
-		cfg["mcp"] = map[string]any{"cc-engine": map[string]any{
+		mcp[mcpconf.SelfName] = map[string]any{
 			"type": "local", "enabled": true,
 			"command": append([]string{b.RelayExe}, mcpArgs(b.Session)...),
-		}}
+		}
+	}
+	if len(mcp) > 0 {
+		cfg["mcp"] = mcp
+	}
+	if b.hasRelay() {
 		if pluginURL != "" {
 			cfg["plugin"] = []string{pluginURL}
 		}

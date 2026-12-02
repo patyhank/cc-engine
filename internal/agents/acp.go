@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/patyhank/cc-engine/internal/core"
+	"github.com/patyhank/cc-engine/internal/mcpconf"
 	"github.com/patyhank/cc-engine/pkg/model"
 )
 
@@ -61,7 +62,12 @@ func buildACP(b *buildIn) error {
 			env["CCE_TASK_ID"] = string(b.Task)
 			env["CCE_DEPTH"] = fmt.Sprint(b.Depth)
 		}
-		spec.MCP = []core.MCPServer{{Name: "cc-engine", Command: b.RelayExe, Args: mcpArgs(b.Session), Env: env}}
+		spec.MCP = []core.MCPServer{{Name: mcpconf.SelfName, Command: b.RelayExe, Args: mcpArgs(b.Session), Env: env}}
+	}
+	// User servers follow; http/sse ones are dropped by the ACP host when the
+	// agent lacks mcpCapabilities.http/sse. The relay keeps its name.
+	for _, s := range b.userMCP(nil) {
+		spec.MCP = append(spec.MCP, toCoreMCP(s))
 	}
 	b.out.ACP = spec
 	return nil

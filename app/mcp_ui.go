@@ -82,6 +82,12 @@ func mcpStatusLabel(s string) string {
 		return "失敗"
 	case "disabled":
 		return "已停用"
+	case "configured":
+		return "已設定"
+	case "native":
+		return "agent 原生載入"
+	case "skipped":
+		return "已略過"
 	}
 	return s
 }
